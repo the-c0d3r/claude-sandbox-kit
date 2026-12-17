@@ -27,7 +27,7 @@ claude-sandbox-kit/        ← this directory IS the sbx kit
 Your instructions, memory and skills are personal, so keep them in a private copy and pull template updates into it:
 
 ```bash
-git clone https://github.com/<owner>/claude-sandbox-kit.git
+git clone https://github.com/the-c0d3r/claude-sandbox-kit.git
 cd claude-sandbox-kit
 git remote rename origin upstream
 git remote set-url --push upstream DISABLED   # never push personal files here

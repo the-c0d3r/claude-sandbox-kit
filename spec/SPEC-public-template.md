@@ -43,7 +43,7 @@ What keeps `git pull upstream` conflict-free:
 | Template | `files/home/.claude/CLAUDE.md`, scripts, `spec.yaml`, `adr/`, `spec/`, `test/`, `README.md`, `LICENSE`, `.gitignore` | Users don't edit them |
 | User | Everything else in `files/home/.claude/` (`rules/`, `settings.json`, `memory/`, …), `skills/`, `projects/` | The template ships none of these, only `.gitkeep` files for the folders |
 
-`CLAUDE.md` is a short, neutral base that imports `memory/MEMORY.md`. Users' own instructions go in `rules/*.md`, which Claude Code loads in every session without an import. `.gitignore` excludes `rules/*`, `memory/*` (except each `.gitkeep`) and `settings.json`; a private copy tracks its files with `git add -f`.
+`CLAUDE.md` is a short, neutral base that imports `memory/MEMORY.md`. Users' own instructions go in `rules/*.md`, which Claude Code loads in every session without an import. `.gitignore` excludes `rules/*`, `memory/*`, `skills/*` (except each `.gitkeep`) and `settings.json`. A private copy adds a `.gitignore` containing `!*` inside each of the three folders, which overrides the root file there; the template never ships those files, so pulls don't conflict. `settings.json` is tracked with one `git add -f`.
 
 What a fresh clone has in the user's place:
 
@@ -77,7 +77,7 @@ Because both scripts derive their paths from the folder, adding config (e.g. `ag
 ## 5. Keeping personal data out
 
 - Scripts compute `REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"`; docs use relative commands (`./install.sh`) and placeholders (`/Users/<user>`).
-- `.gitignore` excludes `files/home/.claude/rules/*`, `files/home/.claude/memory/*`, `files/home/.claude/settings.json`, `skills/synced/`, `skills/.trash/` and `projects/`.
+- `.gitignore` excludes `files/home/.claude/rules/*`, `files/home/.claude/memory/*`, `files/home/.claude/settings.json`, `skills/*` and `projects/`.
 - `test/test_no_hardcoded_paths.sh` fails on any `/Users/<name>` or `/home/<name>` other than `/home/agent` (the sandbox user) in any file of the repo, docs included.
 
 ## 6. Testing
@@ -85,7 +85,7 @@ Because both scripts derive their paths from the folder, adding config (e.g. `ag
 `test/run.sh` runs every `test/test_*.sh` (plain bash, so there is nothing to install):
 
 1. Static: `test_no_hardcoded_paths.sh`; `test_shellcheck.sh` (skips if `shellcheck` isn't installed).
-2. `install.sh` / `uninstall.sh` in a throwaway `$HOME`, with `sbx` stubbed so the machine's real skills store is never touched: fresh install, idempotent re-run, backup of an existing file, `settings.json` untouched when the repo has none, confirm/decline when it does, a new `files/home/.claude/` entry linked and removed, personal `rules/` files linked and gitignored, memory index created once and gitignored, uninstall leaving foreign files alone and restoring backups.
+2. `install.sh` / `uninstall.sh` in a throwaway `$HOME`, with `sbx` stubbed so the machine's real skills store is never touched: fresh install, idempotent re-run, backup of an existing file, `settings.json` untouched when the repo has none, confirm/decline when it does, a new `files/home/.claude/` entry linked and removed, personal `rules/` files linked and gitignored, memory index created once and gitignored, the private copy's nested `.gitignore` files, uninstall leaving foreign files alone and restoring backups.
 
 `run-sandbox.sh` needs a real sbx and is checked by hand before a release in a fresh clone: new sandbox, config copied in, mounts linked.
 

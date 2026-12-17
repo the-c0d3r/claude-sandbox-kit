@@ -21,8 +21,8 @@ claude-sandbox-kit/        ← this directory IS the sbx kit
 │   ├── rules/             # Your own instructions, *.md (gitignored in the template)
 │   ├── settings.json      # Optional, yours; not shipped (gitignored in the template)
 │   └── memory/            # Personal memory (gitignored in the template)
-├── skills/                # Shared with the host and every sandbox (sbx skills store)
-│   └── synced/            # claude.ai skills, written by Claude Code (gitignored)
+├── skills/                # Shared with the host and every sandbox (gitignored in the template)
+│   └── synced/            # claude.ai skills, written by Claude Code (never tracked)
 ├── projects/              # ~/.claude/projects: project memory + transcripts (gitignored)
 ├── install.sh             # Links ~/.claude entries and the sbx skills store here (with backups)
 ├── uninstall.sh           # Reverses install.sh, restoring backups
@@ -44,6 +44,17 @@ git remote set-url --push upstream DISABLED   # never push personal files here
 git remote add origin <your private repo URL>
 git push -u origin main
 ```
+
+The template ignores personal files, so they can't be published by accident. Your private copy should save them, so turn that off there, once:
+
+```bash
+printf '!*\n.DS_Store\n' | tee files/home/.claude/rules/.gitignore > files/home/.claude/memory/.gitignore
+printf '!*\n.DS_Store\n/synced/\n/.trash/\n' > skills/.gitignore
+git add files/home/.claude/rules files/home/.claude/memory skills
+git commit -m "Track personal files"
+```
+
+After that, new rules, memories and skills show up in `git status` like any other file. To leave a skill out, e.g. one installed with `sbx skills add`, add `/<name>/` to `skills/.gitignore`.
 
 Update later with `git pull upstream main`. The template owns `files/home/.claude/CLAUDE.md`; you own everything else in `files/home/.claude/`, and `skills/`. The template ships none of your files, so pulls don't conflict.
 
@@ -106,12 +117,6 @@ A short, neutral base, loaded in full at the start of every session. Template up
 
 Claude Code loads every `.md` file in `~/.claude/rules/` at the start of every session, in every project. Split them by topic, e.g. `working-style.md`, `engineering.md`.
 
-The folder is gitignored so personal files can't be committed to the template by accident. In your private copy, add each new file once with `-f`; git tracks it normally from then on:
-
-```bash
-git add -f files/home/.claude/rules/working-style.md
-```
-
 Rules add to the base. Claude Code defines no precedence between the two; the base tells Claude to follow your rules on a conflict.
 
 ### Settings (`~/.claude/settings.json`)
@@ -142,7 +147,7 @@ The template ships none. Add one by creating `skills/<name>/SKILL.md` (with `nam
 
 Narrow, evolving patterns that don't yet belong in `rules/`. Claude Code doesn't load this folder on its own: `CLAUDE.md` imports `MEMORY.md` (the index), and topic files are read on demand (see Settings if reads outside the project are blocked).
 
-The folder is gitignored like `rules/`. In your private copy, add each new memory file with `git add -f`; until then it isn't backed up, and git can't undo a sandbox's changes to it.
+Commit new memories in your private copy: until then they aren't backed up, and git can't undo a sandbox's changes to them.
 
 ### Project memory (`~/.claude/projects/<key>/memory/`)
 

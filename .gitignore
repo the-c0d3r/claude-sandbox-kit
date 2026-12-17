@@ -1,16 +1,15 @@
 .DS_Store
 
-# Personal instructions, settings and memory. In a private copy, track them with:
-# git add -f <file>
+# Personal files, ignored so they can't be committed to the template. A private
+# copy turns this off per folder (README, "Set up your private copy").
 files/home/.claude/rules/*
 !files/home/.claude/rules/.gitkeep
 files/home/.claude/settings.json
 files/home/.claude/memory/*
 !files/home/.claude/memory/.gitkeep
 
-# claude.ai skills, written by Claude Code
-skills/synced/
-skills/.trash/
+skills/*
+!skills/.gitkeep
 
 # Project memory + session transcripts
 projects/

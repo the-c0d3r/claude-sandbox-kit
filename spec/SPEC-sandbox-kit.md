@@ -22,7 +22,7 @@ claude-sandbox-kit/
 │   ├── settings.json          # Optional, user's own (gitignored); settings + MCP server and plugin lists
 │   ├── memory/                # Personal memory (gitignored)
 │   └── <anything else>        # e.g. agents/, commands/ — linked and copied like CLAUDE.md
-├── skills/                    # Shared skills (host, sbx skills store, sandboxes)
+├── skills/                    # Shared skills (host, sbx skills store, sandboxes; gitignored in the template)
 │   ├── <name>/SKILL.md
 │   ├── synced/                # claude.ai skills, written by Claude Code (gitignored)
 │   └── .trash/                # (gitignored)

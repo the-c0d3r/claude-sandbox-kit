@@ -1,0 +1,12 @@
+.DS_Store
+
+# Personal instructions. In a private copy, track them with: git add -f <file>
+files/home/.claude/rules/*
+!files/home/.claude/rules/.gitkeep
+
+# claude.ai skills, written by Claude Code
+skills/synced/
+skills/.trash/
+
+# Project memory + session transcripts
+projects/

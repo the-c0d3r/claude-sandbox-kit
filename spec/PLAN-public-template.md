@@ -22,8 +22,8 @@ Architecture: `ADR-008`, `SPEC-public-template.md`. Sandbox mechanics: `ADR-007`
 
 | Owner | Files | Rule |
 |---|---|---|
-| Template | Scripts, `spec.yaml`, docs, tests | Users don't edit them |
-| User | Everything in `files/home/.claude/` (`CLAUDE.md`, `settings.json`, `memory/`, agents, commands, `sandbox-mcp.json`, …), `skills/`, `skills.lock.json`, `projects/*/memory/` | Template ships starters/empty files and never changes them after the first release; new defaults are announced in the README/changelog |
+| Template | Base `CLAUDE.md`, scripts, `spec.yaml`, docs, tests | Users don't edit them |
+| User | Everything else in `files/home/.claude/` (`rules/`, `settings.json`, `memory/`, agents, commands, `sandbox-mcp.json`, …), `skills/`, `skills.lock.json`, `projects/*/memory/` | Template ships starters/empty files and never changes them after the first release; new defaults are announced in the README/changelog |
 
 ### Skills
 
@@ -59,9 +59,9 @@ git add skills.lock.json skills/.gitignore && git commit -m "skills: add pdf"
 # new machine: clone the private copy, ./install.sh → skills are downloaded again
 ```
 
-### Starter `CLAUDE.md`
+### `CLAUDE.md` and `rules/`
 
-The template ships the author's `CLAUDE.md` (scrubbed) as a sample. When an existing `CLAUDE.md` is found, install offers to keep it, take the template's, or merge — the merge option prints a ready-to-paste prompt for an AI assistant to combine the two files, with no hand merging.
+The template ships a short, neutral `CLAUDE.md` and keeps improving it. Users' own instructions go in `rules/*.md`, gitignored in the template. When install finds an existing `CLAUDE.md`, it copies it into `rules/`, so nothing needs merging.
 
 ### Project memory in git
 
@@ -72,7 +72,7 @@ Track `projects/<key>/memory/`; ignore transcripts and session data in `projects
 `install.sh` on a machine that already has a `~/.claude/`:
 
 - Copies existing skill folders into `skills/` (name clashes reported, never overwritten).
-- `CLAUDE.md`: keep / take template / merge via AI prompt (above).
+- Copies an existing `CLAUDE.md` into `rules/` (above).
 - Uses the existing `settings.json` and memory in place of the starters; merges into settings the keys the setup needs (memory read access, official marketplace).
 - Backs up the originals as today; `uninstall.sh` restores them.
 
@@ -132,10 +132,11 @@ The gateway keeps OAuth tokens and secrets on the host; without `--static-mcp`, 
 
 ### Template repo
 - [x] Data-driven linking from `files/home/.claude/` (`install.sh`, `uninstall.sh`, `run-sandbox.sh`)
-- [ ] Adopt-on-install for skills, settings, memory; `CLAUDE.md` keep/take/merge with the AI merge prompt; tests for each
+- [ ] Adopt-on-install for skills, settings, memory, and an existing `CLAUDE.md` into `rules/`; tests for each
 - [ ] Skills lock: `install.sh` copies `skills.lock.json` to sbx and runs `sbx skills update`; `run-sandbox.sh` copies sbx's lock back and regenerates `skills/.gitignore`
-- [ ] `.gitignore`: track `projects/*/memory/`, ignore transcripts/session data
-- [x] Starter files: scrubbed `CLAUDE.md`, `settings.json` (safe defaults, no bypass mode), empty `memory/MEMORY.md`
+- [ ] `.gitignore`: track `projects/*/memory/` (today all of `projects/` is ignored)
+- [x] Base `CLAUDE.md` and gitignored `rules/` for the user's own instructions
+- [x] Starter files: `settings.json` (safe defaults, no bypass mode), empty `memory/MEMORY.md`
 - [ ] Starter `sandbox-mcp.json` with the `local` examples
 - [ ] `run-sandbox.sh`: read `sandbox-mcp.json` (`local` → `claude mcp add` in the sandbox, `gateway` → `--static-mcp` at create); drop `mcpServers` from `settings.json`
 - [ ] Test the gateway path end to end with one remote server

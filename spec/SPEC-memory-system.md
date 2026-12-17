@@ -19,7 +19,8 @@ Companion to ADR-001. This document specifies the concrete implementation — fi
 
 | Component | Path | Authored by | Loaded | Scope |
 |---|---|---|---|---|
-| Core instructions | `~/.claude/CLAUDE.md` | Human | Full, every Claude Code session | Global, universal |
+| Base instructions | `~/.claude/CLAUDE.md` | Template | Full, every Claude Code session | Global, universal |
+| Own instructions | `~/.claude/rules/*.md` (no `paths:` frontmatter) | Human | Full, every Claude Code session | Global, universal |
 | Task-triggered conventions | `~/.claude/skills/<name>/SKILL.md` | Human (initially), promotable by memory-promotion | Metadata (name+description) always; body on semantic match | Global, task-scoped |
 | Personal memory index | `~/.claude/memory/MEMORY.md` | Claude, on request or via promotion | Every session, through `@~/.claude/memory/MEMORY.md` in `CLAUDE.md` (Claude Code does not load this directory on its own) | Personal |
 | Personal memory topic files | `~/.claude/memory/*.md` | Claude, on request or via promotion | On demand (Read tool; needs `permissions.additionalDirectories: ["~/.claude/memory"]` while `blockReadsOutsideWorkingDirectories` is on) | Personal |
@@ -36,11 +37,11 @@ Claude Code's auto memory is per project only. By default it lives at `~/.claude
 When a candidate instruction could go in more than one place, apply in order:
 
 1. **Is it only actionable inside claude.ai (chat UI)** — e.g. artifact formatting? → the chat-preferences file. Otherwise continue.
-2. **Is it universal, stable, and cheap** (a short, general rule, unlikely to change, applicable regardless of file type or task)? → `CLAUDE.md`.
+2. **Is it universal, stable, and cheap** (a short, general rule, unlikely to change, applicable regardless of file type or task)? → a file in `rules/`.
 3. **Is it tied to a specific file type or a specific recurring task shape**, and reusable across projects? → a skill. If a matching skill already exists, append to it rather than creating a new one.
 4. **Is it narrow, project-specific, or still likely to change?** → auto-memory (personal or project-scoped, matching where it was learned).
 
-Ties are broken toward the more restrictive scope — prefer a skill over CLAUDE.md if a rule can be stated with a clear trigger condition, since that keeps CLAUDE.md lean per G1.
+Ties are broken toward the more restrictive scope — prefer a skill over `rules/` if a rule can be stated with a clear trigger condition, since that keeps `rules/` lean per G1.
 
 ## 5. The `memory-promotion` Skill: Algorithm Specification
 
@@ -49,7 +50,7 @@ This section specifies the skill's logic precisely.
 **Trigger:** user explicitly asks to review, clean up, sync, or promote memory.
 
 **Inputs:**
-- `~/.claude/CLAUDE.md` (current)
+- `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md` (current)
 - The chat-preferences file (current, may not exist yet)
 - `~/.claude/memory/MEMORY.md` + all linked `feedback_*.md`
 - Zero or more project memory directories (`~/.claude/projects/<key>/memory/`), selected by the user or via a full sweep if requested
@@ -64,14 +65,14 @@ candidates += parse(personal_auto_memory)
 candidates += parse(each project_memory in scope)
 
 for c in candidates:
-    if semantically_present_in(CLAUDE.md) or semantically_present_in(chat_prefs.md):
+    if semantically_present_in(CLAUDE.md + rules/) or semantically_present_in(chat_prefs.md):
         classify(c, "already_covered")
         continue
 
     if c.only_applies_to_chat_ui:
         classify(c, "promote_to_chat_prefs")
     elif c.is_universal_and_stable:
-        classify(c, "promote_to_claude_md")
+        classify(c, "promote_to_rules")
     elif c.is_file_or_task_type_specific and c.reusable_across_projects:
         classify(c, "promote_to_skill", target=find_matching_skill(c) or "new")
     else:
@@ -79,14 +80,14 @@ for c in candidates:
 
 redundant = [
     f for f in personal_auto_memory.files
-    if fully_covered_by(f, CLAUDE.md) or fully_covered_by(f, chat_prefs.md)
+    if fully_covered_by(f, CLAUDE.md + rules/) or fully_covered_by(f, chat_prefs.md)
 ]
 
 present_to_user(candidates_by_classification, redundant_files)
 await user_confirmation()
 
 on_confirmation:
-    apply promote_to_claude_md    -> append to CLAUDE.md, matching existing section or new section
+    apply promote_to_rules        -> append to the matching file in rules/, or a new one
     apply promote_to_chat_prefs   -> append to chat_prefs.md
     apply promote_to_skill        -> create or update SKILL.md
     apply leave_in_auto_memory    -> write as new feedback_*.md if not already a file
@@ -105,7 +106,7 @@ Applies to any `memory-promotion` run that proposes deleting a file.
 For each file proposed for deletion:
 
 1. Read the file's full content.
-2. For each discrete instruction/point in the file, check whether an equivalent instruction is present in the proposed target (`CLAUDE.md`, the chat-preferences file, or a skill) — equivalence means same instruction, not merely same topic.
+2. For each discrete instruction/point in the file, check whether an equivalent instruction is present in the proposed target (a `rules/` file, the chat-preferences file, or a skill) — equivalence means same instruction, not merely same topic.
 3. If **all** points are covered: mark eligible for deletion.
 4. If **any** point is missing: do not delete. Either (a) fold the missing point into the target file as part of this same run, then mark eligible for deletion, or (b) leave the file in place and report the gap to the user for a manual decision.
 5. Only after this check may a file move from "proposed" to "confirmed for deletion" in the confirmation step of §5.

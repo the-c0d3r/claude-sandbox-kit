@@ -40,14 +40,16 @@ What keeps `git pull upstream` conflict-free:
 
 | Owner | Files | Rule |
 |---|---|---|
-| Template | Scripts, `spec.yaml`, `adr/`, `spec/`, `test/`, `README.md`, `LICENSE`, `.gitignore` | Users don't edit them |
-| User | Everything in `files/home/.claude/`, `skills/`, `projects/` | The template ships starters and never changes them after the first release; new defaults are announced in the README |
+| Template | `files/home/.claude/CLAUDE.md`, scripts, `spec.yaml`, `adr/`, `spec/`, `test/`, `README.md`, `LICENSE`, `.gitignore` | Users don't edit them |
+| User | Everything else in `files/home/.claude/` (`rules/`, `settings.json`, `memory/`, …), `skills/`, `projects/` | The template ships starters and never changes them after the first release; new defaults are announced in the README |
+
+`CLAUDE.md` is a short, neutral base that imports `memory/MEMORY.md`. Users' own instructions go in `rules/*.md`, which Claude Code loads in every session without an import. `.gitignore` excludes `rules/*` except `.gitkeep`; a private copy tracks its files with `git add -f`.
 
 Starter files:
 
 | File | Starter |
 |---|---|
-| `files/home/.claude/CLAUDE.md` | One working style, as an example to edit; imports `memory/MEMORY.md` |
+| `files/home/.claude/rules/` | Empty (`.gitkeep`, so the first install links it) |
 | `files/home/.claude/settings.json` | `permissions.additionalDirectories` (`~/.claude/memory`, `~/.claude/projects`) and the official plugin marketplace. No bypass mode, model, plugins or MCP servers |
 | `files/home/.claude/memory/MEMORY.md` | Empty index |
 | `skills/` | Empty |
@@ -74,6 +76,7 @@ Because both scripts derive their paths from the folder, adding config (e.g. `ag
 ## 5. Keeping personal data out
 
 - Scripts compute `REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"`; docs use relative commands (`./install.sh`) and placeholders (`/Users/<user>`).
+- `.gitignore` excludes `files/home/.claude/rules/*`, `skills/synced/`, `skills/.trash/` and `projects/`. `memory/MEMORY.md` and `settings.json` are tracked, so personal edits to them belong only in a private copy.
 - `test/test_no_hardcoded_paths.sh` fails on any `/Users/<name>` or `/home/<name>` other than `/home/agent` (the sandbox user) in any file of the repo, docs included.
 
 ## 6. Testing
@@ -81,13 +84,14 @@ Because both scripts derive their paths from the folder, adding config (e.g. `ag
 Per ADR-005, `test/run.sh` runs every `test/test_*.sh`:
 
 1. Static: `test_no_hardcoded_paths.sh`; `test_shellcheck.sh` (skips if `shellcheck` isn't installed).
-2. `install.sh` / `uninstall.sh` in a throwaway `$HOME`, with `sbx` stubbed so the machine's real skills store is never touched: fresh install, idempotent re-run, backup of an existing file, `settings.json` confirm/decline, a new `files/home/.claude/` entry linked and removed, uninstall leaving foreign files alone and restoring backups.
+2. `install.sh` / `uninstall.sh` in a throwaway `$HOME`, with `sbx` stubbed so the machine's real skills store is never touched: fresh install, idempotent re-run, backup of an existing file, `settings.json` confirm/decline, a new `files/home/.claude/` entry linked and removed, personal `rules/` files linked and gitignored, uninstall leaving foreign files alone and restoring backups.
 
 `run-sandbox.sh` needs a real sbx and is checked by hand before a release (fresh-clone test in `PLAN-public-template.md`).
 
 ## 7. Rejected alternatives
 
-- **Template as a git subtree in the personal repo, with the personal `CLAUDE.md` importing the template's (`@../../../template/...`).** Avoids text merges of `CLAUDE.md`, but needs a relative import path that fails silently when wrong, a `skills -> template/skills` symlink chain through the sbx store, and subtree commands for every update. Replaced by the ownership split (§3), where users own `CLAUDE.md` outright and plain `git pull` never touches it.
+- **Template as a git subtree in the personal repo, with the personal `CLAUDE.md` importing the template's (`@../../../template/...`).** Avoids text merges of `CLAUDE.md`, but needs a relative import path that fails silently when wrong, a `skills -> template/skills` symlink chain through the sbx store, and subtree commands for every update. Replaced by the ownership split (§3): users' instructions live in `rules/`, which plain `git pull` never touches.
+- **Importing a personal `CLAUDE.local.md` from `CLAUDE.md`.** Needs an import line, and the behaviour when the file is missing is undocumented. `rules/` loads without one and takes several files.
 - **Git submodule.** `template/` stays empty until an explicit init step, which breaks kit injection at sandbox create.
 - **The whole config as a Claude Code plugin.** Plugins can't carry `CLAUDE.md`, the main payload, and namespace skills.
 - **`.example` files copied by hand.** Manual merge on every update.

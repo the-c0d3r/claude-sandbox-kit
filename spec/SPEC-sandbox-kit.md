@@ -17,7 +17,8 @@ Requires sbx ≥ v0.50 (skills store, `sbx ls --json`) and `jq` on the host.
 claude-sandbox-kit/
 ├── spec.yaml                  # Kit manifest (kind: mixin)
 ├── files/home/.claude/        # Kit payload, copied into sandbox ~/.claude/ at create
-│   ├── CLAUDE.md              # Global instructions; imports memory/MEMORY.md
+│   ├── CLAUDE.md              # Base instructions; imports memory/MEMORY.md
+│   ├── rules/                 # User's own instructions, loaded every session (gitignored)
 │   ├── settings.json          # Settings + MCP server and plugin lists
 │   ├── memory/                # Personal memory
 │   └── <anything else>        # e.g. agents/, commands/ — linked and copied like CLAUDE.md
@@ -46,7 +47,7 @@ description: Injects CLAUDE.md, skills, and settings into any Claude sandbox
 
 | What | Host | Sandbox | Mechanism |
 |---|---|---|---|
-| `CLAUDE.md` and any other entry of `files/home/.claude/` (e.g. `agents/`) | `~/.claude/<entry>` → repo | `/home/agent/.claude/<entry>` (copy) | Kit at create; `run-sandbox.sh` re-copies on every attach |
+| `CLAUDE.md` and any other entry of `files/home/.claude/` (e.g. `rules/`, `agents/`) | `~/.claude/<entry>` → repo | `/home/agent/.claude/<entry>` (copy) | Kit at create; `run-sandbox.sh` re-copies on every attach |
 | Personal memory | `~/.claude/memory/` → repo | `/home/agent/.claude/memory` → repo folder mounted at its host path (live, read-write) | Extra workspace at create; `run-sandbox.sh` symlinks it; loaded via `@~/.claude/memory/MEMORY.md` in `CLAUDE.md` |
 | Project memory + transcripts | `~/.claude/projects/<key>/` → repo `projects/<key>/` | `/home/agent/.claude/projects/<key>` → that folder mounted at its host path (live, read-write) | Extra workspace at create; `run-sandbox.sh` symlinks the one entry (sbx keeps `~/.claude/projects` on its own disk) |
 | `settings.json` | `~/.claude/settings.json` → repo | `/home/agent/.claude/settings.json` | `run-sandbox.sh` deep-merges the repo file over sbx's defaults, without `blockReadsOutsideWorkingDirectories` |
@@ -117,7 +118,7 @@ All default to `pwd` as the project path. Run from the project root. Paths are c
 
 Create `skills/<name>/SKILL.md` on the host or in any sandbox. It is live everywhere immediately (sandboxes in readonly mode see it on their next start).
 
-### Editing `CLAUDE.md` or `settings.json`, or adding to `files/home/.claude/`
+### Editing `rules/` or `settings.json`, or adding to `files/home/.claude/`
 
 Edit the repo file. A new entry (e.g. `agents/`) needs `install.sh` re-run on the host. The host sees it immediately; sandboxes get it on the next `run-sandbox.sh`. Personal memory edits (host or sandbox) are live everywhere.
 

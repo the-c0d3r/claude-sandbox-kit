@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by ADR-008: layer 1 is split into a template-owned `CLAUDE.md` and the user's own `~/.claude/rules/*.md`. Those rules are unconditional; the defects below concern path-scoped rules (`paths:`).
 
 ## Context
 

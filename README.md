@@ -2,13 +2,23 @@
 
 A git-tracked Claude Code configuration (`CLAUDE.md`, settings, memory, skills) that is shared live with [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`). One copy of each file, in this repo: the host links to it, and every sandbox gets it on each run.
 
+## What you get
+
+- **The same Claude everywhere.** Your instructions, skills, memory, settings, plugins and MCP servers are applied to every Claude sandbox each time you start it with `run-sandbox.sh`. Without this, a new sandbox starts with sbx's defaults.
+- **Nothing lost when a sandbox is deleted.** Memory, skills and session transcripts are written straight to the host. You can list and resume a sandbox's sessions there with `claude --resume`.
+- **Host config protected from sandboxes.** Instructions, settings and hooks are copied in one way, so an agent running in bypass mode can't change the ones your host uses. Memory and skills are writable from sandboxes; review those changes with git.
+- **History and rollback.** Your config is in git: see what changed, revert it, or clone it to set up another machine.
+- **Updates without merge conflicts.** Your files are separate from the template's, so you can pull improvements into your private copy.
+- **Reversible install.** `install.sh` backs up whatever it replaces, and `uninstall.sh` restores it.
+
 ## Repo structure
 
 ```
 claude-sandbox-kit/        ← this directory IS the sbx kit
 ├── spec.yaml              # Kit manifest
 ├── files/home/.claude/    # Linked into ~/.claude/; copied into sandboxes
-│   ├── CLAUDE.md          # Starter instructions; imports memory/MEMORY.md
+│   ├── CLAUDE.md          # Base instructions (template-owned); imports memory/MEMORY.md
+│   ├── rules/             # Your own instructions, *.md (gitignored in the template)
 │   ├── settings.json      # Starter settings (+ MCP server and plugin lists)
 │   └── memory/            # Personal memory (starts empty)
 ├── skills/                # Shared with the host and every sandbox (sbx skills store)
@@ -35,7 +45,7 @@ git remote add origin <your private repo URL>
 git push -u origin main
 ```
 
-Update later with `git pull upstream main`. You own everything in `files/home/.claude/` and `skills/`; the template ships starters and doesn't change them after release, so pulls don't conflict.
+Update later with `git pull upstream main`. The template owns `files/home/.claude/CLAUDE.md`; you own everything else in `files/home/.claude/`, and `skills/`. The template doesn't change your starter files after release, so pulls don't conflict.
 
 ## Install
 
@@ -78,7 +88,19 @@ Details: `spec/SPEC-sandbox-kit.md`, `adr/ADR-007-shared-skills-and-project-memo
 
 ### CLAUDE.md
 
-Loaded in full at the start of every session: communication style, engineering values, debugging approach, and rules for maintaining memory. The starter is one person's working style; edit it to yours. See `adr/ADR-001-memory-architecture.md` for what belongs here versus skills and memory.
+A short, neutral base, loaded in full at the start of every session. Template updates can change it, so put your own instructions in `rules/` instead of editing it.
+
+### Your instructions (`files/home/.claude/rules/`)
+
+Claude Code loads every `.md` file in `~/.claude/rules/` at the start of every session, in every project. Split them by topic, e.g. `working-style.md`, `engineering.md`. See `adr/ADR-001-memory-architecture.md` for what belongs here versus skills and memory.
+
+The folder is gitignored so personal files can't be committed to the template by accident. In your private copy, add each new file once with `-f`; git tracks it normally from then on:
+
+```bash
+git add -f files/home/.claude/rules/working-style.md
+```
+
+Rules add to the base. Claude Code defines no precedence between the two; the base tells Claude to follow your rules on a conflict.
 
 ### Skills
 
@@ -86,7 +108,7 @@ The template ships none. Add one by creating `skills/<name>/SKILL.md` (with `nam
 
 ### Personal memory (`files/home/.claude/memory/`)
 
-Narrow, evolving patterns that don't yet belong in `CLAUDE.md`. Claude Code doesn't load this folder on its own: `CLAUDE.md` imports `MEMORY.md` (the index), and topic files are read on demand (`permissions.additionalDirectories` in `settings.json` allows it).
+Narrow, evolving patterns that don't yet belong in `rules/`. Claude Code doesn't load this folder on its own: `CLAUDE.md` imports `MEMORY.md` (the index), and topic files are read on demand (`permissions.additionalDirectories` in `settings.json` allows it).
 
 ### Project memory (`~/.claude/projects/<key>/memory/`)
 

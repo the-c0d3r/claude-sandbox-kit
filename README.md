@@ -19,8 +19,8 @@ claude-sandbox-kit/        ← this directory IS the sbx kit
 ├── files/home/.claude/    # Linked into ~/.claude/; copied into sandboxes
 │   ├── CLAUDE.md          # Base instructions (template-owned); imports memory/MEMORY.md
 │   ├── rules/             # Your own instructions, *.md (gitignored in the template)
-│   ├── settings.json      # Starter settings (+ MCP server and plugin lists)
-│   └── memory/            # Personal memory (starts empty)
+│   ├── settings.json      # Optional, yours; not shipped (gitignored in the template)
+│   └── memory/            # Personal memory (gitignored in the template)
 ├── skills/                # Shared with the host and every sandbox (sbx skills store)
 │   └── synced/            # claude.ai skills, written by Claude Code (gitignored)
 ├── projects/              # ~/.claude/projects: project memory + transcripts (gitignored)
@@ -29,7 +29,7 @@ claude-sandbox-kit/        ← this directory IS the sbx kit
 ├── run-sandbox.sh         # Create/re-attach a sandbox for a project, applying this config
 ├── test/                  # test/run.sh runs the suite
 ├── adr/                   # Architecture decision records
-└── spec/                  # Specs and plans
+└── spec/                  # Specs
 ```
 
 ## Set up your private copy
@@ -45,7 +45,7 @@ git remote add origin <your private repo URL>
 git push -u origin main
 ```
 
-Update later with `git pull upstream main`. The template owns `files/home/.claude/CLAUDE.md`; you own everything else in `files/home/.claude/`, and `skills/`. The template doesn't change your starter files after release, so pulls don't conflict.
+Update later with `git pull upstream main`. The template owns `files/home/.claude/CLAUDE.md`; you own everything else in `files/home/.claude/`, and `skills/`. The template ships none of your files, so pulls don't conflict.
 
 ## Install
 
@@ -55,7 +55,9 @@ Requires `jq`; the sandbox parts need sbx ≥ v0.50.
 ./install.sh    # from the repo root
 ```
 
-It links each entry of `files/home/.claude/` into `~/.claude/`, plus `~/.claude/skills` → `skills/` and `~/.claude/projects` → `projects/` (once it exists), and points the sbx skills store at `skills/`. Anything already there is moved to `~/.claude/.claude-config-backup-<timestamp>/` first; an existing `settings.json` is shown as a diff and replaced only if you confirm (`--yes` skips the prompt). Re-running is safe.
+It links each entry of `files/home/.claude/` into `~/.claude/`, plus `~/.claude/skills` → `skills/` and `~/.claude/projects` → `projects/` (once it exists), and points the sbx skills store at `skills/`. Anything already there is moved to `~/.claude/.claude-config-backup-<timestamp>/` first. The template ships no `settings.json`, so yours stays as it is; if you track one in your private copy, install shows a diff and replaces the existing file only if you confirm (`--yes` skips the prompt). Re-running is safe.
+
+It also creates an empty memory index, `files/home/.claude/memory/MEMORY.md`, if there isn't one.
 
 `./uninstall.sh` removes every `~/.claude/` link into this repo and restores the backups.
 
@@ -77,7 +79,7 @@ It creates the sandbox if there isn't one (`--kit` this repo, `--skills=readwrit
 | Personal memory | `files/home/.claude/memory/` mounted and linked — live both ways |
 | Skills | `skills/` is the sbx skills store, mounted read-write — live both ways |
 | `CLAUDE.md` and the rest of `files/home/.claude/` | Copied in on every run; a sandbox can't change the host's copies (it could add hooks that run outside the sandbox) |
-| `settings.json` | Merged over sbx's defaults on every run |
+| `~/.claude/settings.json` | Merged over sbx's defaults on every run, if you have one |
 | MCP servers, plugins | `mcpServers`, `extraKnownMarketplaces`, `enabledPlugins` in `settings.json`, installed on every run |
 
 Other agents: `"$CLAUDE_CONFIG/run-sandbox.sh" --agent codex` (any agent `sbx create --help` lists). They get the shared skills store (at `~/.agents/skills` for Codex) and nothing else from this repo. Each agent has its own sandbox per project (`codex-<folder>`).
@@ -86,13 +88,23 @@ Details: `spec/SPEC-sandbox-kit.md`, `adr/ADR-007-shared-skills-and-project-memo
 
 ## Components
 
+Where an instruction belongs:
+
+| It is… | Put it in |
+|---|---|
+| Universal, stable and short | `rules/` |
+| Tied to a kind of task or file type | A skill |
+| Narrow, or likely to change | Memory (personal, or the project's) |
+
+Keep each rule in one place. Why: `adr/ADR-001-memory-architecture.md`.
+
 ### CLAUDE.md
 
 A short, neutral base, loaded in full at the start of every session. Template updates can change it, so put your own instructions in `rules/` instead of editing it.
 
 ### Your instructions (`files/home/.claude/rules/`)
 
-Claude Code loads every `.md` file in `~/.claude/rules/` at the start of every session, in every project. Split them by topic, e.g. `working-style.md`, `engineering.md`. See `adr/ADR-001-memory-architecture.md` for what belongs here versus skills and memory.
+Claude Code loads every `.md` file in `~/.claude/rules/` at the start of every session, in every project. Split them by topic, e.g. `working-style.md`, `engineering.md`.
 
 The folder is gitignored so personal files can't be committed to the template by accident. In your private copy, add each new file once with `-f`; git tracks it normally from then on:
 
@@ -102,13 +114,35 @@ git add -f files/home/.claude/rules/working-style.md
 
 Rules add to the base. Claude Code defines no precedence between the two; the base tells Claude to follow your rules on a conflict.
 
+### Settings (`~/.claude/settings.json`)
+
+The template ships none: sandboxes get the settings your host already uses. Everything in the file goes in, so check it for secrets under `env` and for hooks that use host paths.
+
+To keep it in git, copy it into your private copy, track it, and re-run install:
+
+```bash
+cp ~/.claude/settings.json files/home/.claude/
+git add -f files/home/.claude/settings.json
+./install.sh
+```
+
+If you turn on `permissions.blockReadsOutsideWorkingDirectories`, let Claude read its memory files on the host:
+
+```json
+"permissions": {
+  "additionalDirectories": ["~/.claude/memory", "~/.claude/projects"]
+}
+```
+
 ### Skills
 
 The template ships none. Add one by creating `skills/<name>/SKILL.md` (with `name` and `description` frontmatter) on the host or in any sandbox, or install one with `sbx skills add <owner>/<repo> --skill <name>`. It's live everywhere immediately. Only the name and description load at startup; the body loads when the task matches.
 
 ### Personal memory (`files/home/.claude/memory/`)
 
-Narrow, evolving patterns that don't yet belong in `rules/`. Claude Code doesn't load this folder on its own: `CLAUDE.md` imports `MEMORY.md` (the index), and topic files are read on demand (`permissions.additionalDirectories` in `settings.json` allows it).
+Narrow, evolving patterns that don't yet belong in `rules/`. Claude Code doesn't load this folder on its own: `CLAUDE.md` imports `MEMORY.md` (the index), and topic files are read on demand (see Settings if reads outside the project are blocked).
+
+The folder is gitignored like `rules/`. In your private copy, add each new memory file with `git add -f`; until then it isn't backed up, and git can't undo a sandbox's changes to it.
 
 ### Project memory (`~/.claude/projects/<key>/memory/`)
 
@@ -135,13 +169,11 @@ Covers install/uninstall (in a throwaway `$HOME`, with `sbx` stubbed out), hardc
 ## Reference
 
 - `adr/ADR-001-memory-architecture.md` — why the layered memory model was chosen
-- `spec/SPEC-memory-system.md` — placement rules, promotion algorithm, skill authoring requirements
 - `adr/ADR-002-sandbox-config-delivery.md` — how config first reached sandboxes (sbx kit)
 - `adr/ADR-007-shared-skills-and-project-memory.md` — live sharing of skills, memory and transcripts
 - `adr/ADR-008-public-template-and-private-copies.md` — template + private copy model
 - `spec/SPEC-sandbox-kit.md` — kit layout, how each piece reaches a sandbox, procedures
 - `spec/SPEC-public-template.md` — how the template and private copies fit together
-- `spec/PLAN-public-template.md` — planned work
 
 ## License
 

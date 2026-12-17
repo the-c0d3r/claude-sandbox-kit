@@ -9,7 +9,7 @@ shopt -s nullglob dotglob
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_SRC="$REPO/files/home/.claude"
-SETTINGS="$HOME_SRC/settings.json"
+SETTINGS="$HOME/.claude/settings.json"   # optional; linked into the repo or not
 AGENT=claude
 if [ "${1:-}" = "--agent" ]; then
   AGENT="${2:?--agent needs an agent name (see sbx create --help)}"
@@ -84,10 +84,14 @@ apply_claude_config() {
   link_mount "$MEMORY_DIR" /home/agent/.claude/memory
   link_mount "$PROJECT_DATA" "/home/agent/.claude/projects/$KEY"
 
-  # Repo settings over sbx's own (objects merge, everything else is
+  # Host settings over sbx's own (objects merge, everything else is
   # replaced). The mounts count as inside the project. The read block is
   # dropped: it prompts even in bypass mode, and the sandbox is the isolation.
   sbx cp "$SANDBOX:/home/agent/.claude/settings.json" "$tmp/sandbox.json"
+  if [ ! -f "$SETTINGS" ]; then
+    SETTINGS="$tmp/empty.json"
+    echo '{}' > "$SETTINGS"
+  fi
   jq -s --arg mem "$MEMORY_DIR" --arg data "$PROJECT_DATA" '
     (.[0] * .[1])
     | .permissions.additionalDirectories += [$mem, $data]
@@ -101,7 +105,7 @@ apply_claude_config() {
   sbx exec -u root "$SANDBOX" sh -c 'command -v uvx >/dev/null || {
     printf "#!/bin/sh\nexec uv tool run \"\$@\"\n" > /usr/local/bin/uvx && chmod 755 /usr/local/bin/uvx; }'
 
-  # Claude Code ignores mcpServers in settings.json. Re-added each run so repo
+  # Claude Code ignores mcpServers in settings.json. Re-added each run so host
   # changes apply.
   for name in $(jq -r '.mcpServers // {} | keys[]' "$SETTINGS"); do
     sbx exec "$SANDBOX" claude mcp remove --scope user "$name" >/dev/null 2>&1 || true

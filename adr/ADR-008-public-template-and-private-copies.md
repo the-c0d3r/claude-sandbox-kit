@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Replaces the subtree + `@import` design of the earlier `spec/SPEC-public-template.md`; amends ADR-005.
+Accepted. Replaces the subtree + `@import` design of the earlier `spec/SPEC-public-template.md`, and ADR-005 (testing that design), which was removed.
 
 ## Context
 
@@ -10,12 +10,14 @@ The setup is published as a public template that others (and the author) use to 
 
 ## Decision
 
-- **Two repos.** The public template holds scripts, `spec.yaml`, docs, tests and starter files. Each user's private copy is a clone of it with `upstream` (the template, push disabled) and `origin` (private). Updates: `git pull upstream main`.
-- **Ownership split.** The template owns scripts, kit manifest, docs, tests and the base `files/home/.claude/CLAUDE.md`; users don't edit them. Users own everything else in `files/home/.claude/`, `skills/` and `projects/`; the template ships starters and never changes them after the first release, so pulls don't conflict.
+- **Two repos.** The public template holds scripts, `spec.yaml`, docs and tests. Each user's private copy is a clone of it with `upstream` (the template, push disabled) and `origin` (private). Updates: `git pull upstream main`.
+- **Ownership split.** The template owns scripts, kit manifest, docs, tests and the base `files/home/.claude/CLAUDE.md`; users don't edit them. Users own everything else in `files/home/.claude/`, `skills/` and `projects/`; the template ships none of them, so pulls don't conflict.
 - **Personal instructions live in `files/home/.claude/rules/*.md`** (amended 2026-12-17; before, users owned and edited `CLAUDE.md`). Claude Code loads them in every session without an import. They are gitignored in the template; a private copy tracks them with `git add -f`. Loading through the `~/.claude/rules` symlink was tested with Claude Code 2.1.351.
+- **No `settings.json` ships** (amended 2026-12-17; before, a starter did). `run-sandbox.sh` merges the host's `~/.claude/settings.json` over sbx's defaults, so an existing file works without merging. The starter held only memory read access, which sandboxes get from `run-sandbox.sh`, and the official marketplace, which no shipped plugin used. A private copy can track its own.
+- **No memory index ships** (amended 2026-12-17; before, an empty one did). `memory/*` is gitignored and `install.sh` creates `MEMORY.md`, so personal memory can't be committed to the template by accident.
 - **Linking is data-driven.** `install.sh` links every entry of `files/home/.claude/` (plus `skills/`, `projects/`); `uninstall.sh` removes every `~/.claude/` link into the repo; `run-sandbox.sh` copies every entry except `settings.json` (merged) and `memory/` (mounted).
 - **Template work happens in a separate clone of the template**, never moved out of a private copy.
-- **Fresh history** for the public repo, built from template-owned and starter files only.
+- **Fresh history** for the public repo, built from template-owned files only.
 
 ## Alternatives Considered
 
@@ -27,12 +29,12 @@ The setup is published as a public template that others (and the author) use to 
 ## Consequences
 
 - The base `CLAUDE.md` can be improved through `git pull`. It must stay short and neutral: Claude Code defines no precedence between it and `rules/`.
-- Other starter files can't be improved for existing users through `git pull`; new defaults are announced in the README instead.
+- In a private copy, each new rule or memory file must be added once with `git add -f`; until then it isn't backed up.
 - Adding config (e.g. `agents/`) needs no script change.
+- Everything in the host's settings reaches sandboxes, including secrets under `env` and hooks that assume host paths.
 - A user who edits a template-owned file takes on merge conflicts for it.
-- The ADR-005 subtree/import test layer and its manual smoke test are removed.
 
 ## References
 
-- `spec/SPEC-public-template.md`, `spec/PLAN-public-template.md`
-- ADR-005, ADR-007
+- `spec/SPEC-public-template.md`
+- ADR-007

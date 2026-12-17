@@ -19,8 +19,8 @@ claude-sandbox-kit/
 ├── files/home/.claude/        # Kit payload, copied into sandbox ~/.claude/ at create
 │   ├── CLAUDE.md              # Base instructions; imports memory/MEMORY.md
 │   ├── rules/                 # User's own instructions, loaded every session (gitignored)
-│   ├── settings.json          # Settings + MCP server and plugin lists
-│   ├── memory/                # Personal memory
+│   ├── settings.json          # Optional, user's own (gitignored); settings + MCP server and plugin lists
+│   ├── memory/                # Personal memory (gitignored)
 │   └── <anything else>        # e.g. agents/, commands/ — linked and copied like CLAUDE.md
 ├── skills/                    # Shared skills (host, sbx skills store, sandboxes)
 │   ├── <name>/SKILL.md
@@ -50,7 +50,7 @@ description: Injects CLAUDE.md, skills, and settings into any Claude sandbox
 | `CLAUDE.md` and any other entry of `files/home/.claude/` (e.g. `rules/`, `agents/`) | `~/.claude/<entry>` → repo | `/home/agent/.claude/<entry>` (copy) | Kit at create; `run-sandbox.sh` re-copies on every attach |
 | Personal memory | `~/.claude/memory/` → repo | `/home/agent/.claude/memory` → repo folder mounted at its host path (live, read-write) | Extra workspace at create; `run-sandbox.sh` symlinks it; loaded via `@~/.claude/memory/MEMORY.md` in `CLAUDE.md` |
 | Project memory + transcripts | `~/.claude/projects/<key>/` → repo `projects/<key>/` | `/home/agent/.claude/projects/<key>` → that folder mounted at its host path (live, read-write) | Extra workspace at create; `run-sandbox.sh` symlinks the one entry (sbx keeps `~/.claude/projects` on its own disk) |
-| `settings.json` | `~/.claude/settings.json` → repo | `/home/agent/.claude/settings.json` | `run-sandbox.sh` deep-merges the repo file over sbx's defaults, without `blockReadsOutsideWorkingDirectories` |
+| `settings.json` | `~/.claude/settings.json` (a plain file, or a link into a private copy) | `/home/agent/.claude/settings.json` | `run-sandbox.sh` deep-merges the host file, if there is one, over sbx's defaults, without `blockReadsOutsideWorkingDirectories` |
 | MCP servers | `mcpServers` in `settings.json` | `~/.claude.json` | `run-sandbox.sh` runs `claude mcp add --scope user` per entry |
 | Plugins | `extraKnownMarketplaces` / `enabledPlugins` | `~/.claude/plugins/` | `run-sandbox.sh` adds marketplaces and installs plugins |
 | Skills | `~/.claude/skills` → repo `skills/`; sbx store → repo `skills/` | `/home/agent/.claude/skills` (live, read-write) | sbx skills store, `--skills=readwrite` |
@@ -59,11 +59,11 @@ description: Injects CLAUDE.md, skills, and settings into any Claude sandbox
 
 | Persists to the host (live) | Reverted on next attach | Sandbox-only until `sbx rm` |
 |---|---|---|
-| Project folder, project memory + transcripts, skills, personal memory | `CLAUDE.md` and the other copied entries; `settings.json` keys present in the repo file; MCP servers and plugins listed there (re-added) | Other settings keys, extra MCP servers/plugins, installed packages, logins, files outside the mounts |
+| Project folder, project memory + transcripts, skills, personal memory | `CLAUDE.md` and the other copied entries; `settings.json` keys present in the host file; MCP servers and plugins listed there (re-added) | Other settings keys, extra MCP servers/plugins, installed packages, logins, files outside the mounts |
 
 `<key>` is the project path with every non-alphanumeric character replaced by `-` — Claude Code's own scheme when run from the repo root (Claude Code keys memory on the git root, so run `run-sandbox.sh` from there); the sandbox sees the project at the same path, so it uses the same key. Sandbox sessions appear in `claude --resume` on the host; resuming one there runs it outside the sandbox.
 
-`CLAUDE.md` and settings flow host → sandbox only, so a sandbox cannot change the host's instructions or hooks. Personal memory is writable on purpose and is loaded by every host session — review with git and `/memory-promotion`.
+`CLAUDE.md` and settings flow host → sandbox only, so a sandbox cannot change the host's instructions or hooks. Personal memory is writable on purpose and is loaded by every host session — review it with git in a private copy that tracks it.
 
 Facts behind the mechanisms (tested 2026-10-30, sbx v0.50.1, Claude Code 2.1.306):
 
@@ -86,7 +86,7 @@ Facts behind the mechanisms (tested 2026-10-30, sbx v0.50.1, Claude Code 2.1.306
 bash ./install.sh   # from the repo root
 ```
 
-Creates the links below. Anything already at a destination (other than a link into this repo) is moved to `~/.claude/.claude-config-backup-<timestamp>/` first; already-linked paths are skipped; `projects/` is skipped until it exists (it is gitignored). An existing `settings.json` is shown as a diff and replaced only on confirmation (`--yes` skips the prompt). `uninstall.sh` removes every `~/.claude/` entry that links into this repo and restores the latest backups.
+Creates an empty `memory/MEMORY.md` if there is none, then the links below. Anything already at a destination (other than a link into this repo) is moved to `~/.claude/.claude-config-backup-<timestamp>/` first; already-linked paths are skipped; `projects/` is skipped until it exists (it is gitignored). If the repo has a `settings.json` (private copies only), an existing one is shown as a diff and replaced only on confirmation (`--yes` skips the prompt). `uninstall.sh` removes every `~/.claude/` entry that links into this repo and restores the latest backups.
 
 | Link | → | Repo path |
 |---|---|---|
@@ -109,7 +109,7 @@ All default to `pwd` as the project path. Run from the project root. Paths are c
 2. Works out the project's `<key>` and creates `~/.claude/projects/<key>/`.
 3. Looks for the sandbox named `<agent>-<folder>` (sbx's default name; characters sbx rejects become `-`). Two projects with the same folder name share that name; sbx then refuses to create the second.
 4. If none: `sbx create --name <agent>-<folder> --kit <repo> --skills=readwrite claude <path> <repo>/files/home/.claude/memory ~/.claude/projects/<key>` (both extra paths resolved to their real host paths) — mounted read-write at their host paths. Several sandboxes can share the personal memory mount.
-5. Applies the host config (idempotent, every run): copies every entry of `files/home/.claude/` except `settings.json` and `memory/`, replacing what's in the sandbox (a sandbox must not write host config: it could add hooks that run unsandboxed on the host); symlinks `~/.claude/memory` and `~/.claude/projects/<key>` to their mounts, replacing whatever is there (if a mount is missing — a sandbox created before it was added — it warns and skips that link); merges `settings.json` on the host (sbx's copy from the sandbox, then the repo file), adds both host paths to `additionalDirectories`, adds the `uvx` shim, re-registers MCP servers (`claude mcp add-json`), adds marketplaces and installs plugins (both no-ops when already done). Files are copied via `/tmp` and then `cp` inside the sandbox, so the agent owns them (`sbx cp` keeps the host uid).
+5. Applies the host config (idempotent, every run): copies every entry of `files/home/.claude/` except `settings.json` and `memory/`, replacing what's in the sandbox (a sandbox must not write host config: it could add hooks that run unsandboxed on the host); symlinks `~/.claude/memory` and `~/.claude/projects/<key>` to their mounts, replacing whatever is there (if a mount is missing — a sandbox created before it was added — it warns and skips that link); merges `settings.json` on the host (sbx's copy from the sandbox, then `~/.claude/settings.json`, treated as `{}` if missing), adds both host paths to `additionalDirectories`, adds the `uvx` shim, re-registers MCP servers (`claude mcp add-json`), adds marketplaces and installs plugins (both no-ops when already done). Files are copied via `/tmp` and then `cp` inside the sandbox, so the agent owns them (`sbx cp` keeps the host uid).
 6. `sbx run --name <sandbox>`.
 
 ## 7. Operational procedures
@@ -120,11 +120,11 @@ Create `skills/<name>/SKILL.md` on the host or in any sandbox. It is live everyw
 
 ### Editing `rules/` or `settings.json`, or adding to `files/home/.claude/`
 
-Edit the repo file. A new entry (e.g. `agents/`) needs `install.sh` re-run on the host. The host sees it immediately; sandboxes get it on the next `run-sandbox.sh`. Personal memory edits (host or sandbox) are live everywhere.
+Edit the repo file (for `settings.json`, the host's `~/.claude/settings.json`). A new entry (e.g. `agents/`) needs `install.sh` re-run on the host. The host sees it immediately; sandboxes get it on the next `run-sandbox.sh`. Personal memory edits (host or sandbox) are live everywhere.
 
 ### Adding an MCP server or plugin for sandboxes
 
-Add it to `mcpServers` / `extraKnownMarketplaces` + `enabledPlugins` in `settings.json`. On the host, register MCP servers with `claude mcp add` separately — Claude Code ignores `mcpServers` in `settings.json`.
+Add it to `mcpServers` / `extraKnownMarketplaces` + `enabledPlugins` in `~/.claude/settings.json`. On the host, register MCP servers with `claude mcp add` separately — Claude Code ignores `mcpServers` in `settings.json`.
 
 ### Validating the kit
 

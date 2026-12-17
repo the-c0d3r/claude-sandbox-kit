@@ -12,7 +12,7 @@ trap 'rm -rf "$HOME_DIR" "$TMP_REPO"' EXIT
 fail=0
 RULES="files/home/.claude/rules"
 cp "$REPO/install.sh" "$REPO/.gitignore" "$TMP_REPO/"
-mkdir -p "$TMP_REPO/$RULES" "$TMP_REPO/skills"
+mkdir -p "$TMP_REPO/$RULES" "$TMP_REPO/files/home/.claude/memory" "$TMP_REPO/skills"
 touch "$TMP_REPO/$RULES/.gitkeep"
 printf 'my rule\n' > "$TMP_REPO/$RULES/mine.md"
 

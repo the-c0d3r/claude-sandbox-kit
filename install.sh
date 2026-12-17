@@ -10,6 +10,10 @@ CLAUDE_DIR="$HOME/.claude"
 YES=0
 [ "${1:-}" = "--yes" ] && YES=1
 
+# Claude Code skips the import of a missing index; start an empty one.
+INDEX="$REPO/files/home/.claude/memory/MEMORY.md"
+[ -e "$INDEX" ] || echo "# Memory Index" > "$INDEX"
+
 # Every top-level entry of files/home/.claude/, plus skills/ and projects/ from
 # the repo root (sbx copies files/home/.claude/ into new sandboxes, which must
 # not get those two). projects/ is skipped until it exists.

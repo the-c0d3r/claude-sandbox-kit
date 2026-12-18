@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Reverses install.sh (spec/SPEC-sandbox-kit.md §5). Removes every entry of
-# ~/.claude/ that is a symlink pointing into this repo — a file the user
+# ~/.claude/, the sbx skills store and ~/.local/bin/sandbox that is a symlink
+# pointing into this repo — a file the user
 # created after install, or a symlink elsewhere, is left alone. Restores the
 # most recent backup for each removed path, if one exists.
 set -euo pipefail
@@ -34,37 +35,32 @@ is_symlink_into_repo() {
   [[ "$resolved" == "$REPO" || "$resolved" == "$REPO"/* ]]
 }
 
-for dest in "$CLAUDE_DIR"/*; do
-  is_symlink_into_repo "$dest" || continue
-  name="$(basename "$dest")"
-
+# unlink_and_restore DEST LABEL BACKUP_NAME: removes DEST if it links into this
+# repo and puts back the latest backup saved as BACKUP_NAME.
+unlink_and_restore() {
+  local dest="$1" label="$2" latest
+  is_symlink_into_repo "$dest" || return 0
   rm "$dest"
-  removed+=("$name")
-
-  latest="$(latest_backup "$name")"
-
+  removed+=("$label")
+  latest="$(latest_backup "$3")"
   if [ -n "$latest" ]; then
     mv "$latest" "$dest"
-    restored+=("$name <- $latest")
+    restored+=("$label <- $latest")
   else
-    left_absent+=("$name")
+    left_absent+=("$label")
   fi
+}
+
+for dest in "$CLAUDE_DIR"/*; do
+  unlink_and_restore "$dest" "$(basename "$dest")" "$(basename "$dest")"
 done
 
-# sbx skills store (install.sh links it to skills/ and backs up a real store
-# as <backup root>/sbx-skills-store). Same lookup as install.sh — keep in sync.
+# sbx skills store. Same lookup as install.sh — keep in sync.
 STORE="$(sbx skills ls --json 2>/dev/null | jq -r '.store // empty' 2>/dev/null || true)"
-if [ -n "$STORE" ] && is_symlink_into_repo "$STORE"; then
-  rm "$STORE"
-  removed+=("sbx skills store")
-  latest="$(latest_backup sbx-skills-store)"
-  if [ -n "$latest" ]; then
-    mv "$latest" "$STORE"
-    restored+=("sbx skills store <- $latest")
-  else
-    left_absent+=("sbx skills store")
-  fi
-fi
+[ -z "$STORE" ] || unlink_and_restore "$STORE" "sbx skills store" sbx-skills-store
+
+# The sandbox command. Same path as install.sh — keep in sync.
+unlink_and_restore "$HOME/.local/bin/sandbox" "sandbox command" local-bin-sandbox
 
 echo
 echo "Removed:     ${removed[*]:-none}"

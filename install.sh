@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Idempotent installer (spec/SPEC-sandbox-kit.md §5).
-# Symlinks this repo's managed paths into ~/.claude/, and the sbx skills store
-# to skills/, backing up whatever was there first. Safe to re-run —
+# Symlinks this repo's managed paths into ~/.claude/, the sbx skills store to
+# skills/ and ~/.local/bin/sandbox to sandbox.sh, backing up whatever was there
+# first. Safe to re-run —
 # already-linked paths are skipped.
 set -euo pipefail
 shopt -s nullglob dotglob
@@ -41,6 +42,19 @@ is_symlink_into_repo() {
   [[ "$resolved" == "$REPO" || "$resolved" == "$REPO"/* ]]
 }
 
+# link_with_backup DEST SRC LABEL BACKUP_NAME: moves whatever is at DEST into
+# the backup root as BACKUP_NAME, then links DEST to SRC.
+link_with_backup() {
+  local dest="$1" src="$2" label="$3" backup_name="$4"
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    mkdir -p "$BACKUP_ROOT"
+    mv "$dest" "$BACKUP_ROOT/$backup_name"
+    backed_up+=("$label -> $BACKUP_ROOT/$backup_name")
+  fi
+  ln -s "$src" "$dest"
+  linked+=("$label")
+}
+
 mkdir -p "$CLAUDE_DIR"
 
 for src in "${MANAGED[@]}"; do
@@ -69,33 +83,29 @@ for src in "${MANAGED[@]}"; do
     fi
   fi
 
-  if [ -e "$dest" ] || [ -L "$dest" ]; then
-    mkdir -p "$BACKUP_ROOT"
-    mv "$dest" "$BACKUP_ROOT/$label"
-    backed_up+=("$label -> $BACKUP_ROOT/$label")
-  fi
-
-  ln -s "$src" "$dest"
-  linked+=("$label")
+  link_with_backup "$dest" "$src" "$label" "$label"
 done
 
-# sbx shares its skills store with sandboxes (run-sandbox.sh uses
+# sbx shares its skills store with sandboxes (sandbox.sh uses
 # --skills=readwrite), so pointing it at skills/ makes skills installed in a
 # sandbox land here. sbx reports the store's path, which differs per OS; its
-# parent exists once sbx has run. Same lookup as uninstall.sh / run-sandbox.sh.
+# parent exists once sbx has run. Same lookup as uninstall.sh / sandbox.sh.
 STORE="$(sbx skills ls --json 2>/dev/null | jq -r '.store // empty' 2>/dev/null || true)"
 if [ -z "$STORE" ] || [ ! -d "$(dirname "$STORE")" ]; then
   skipped+=("sbx skills store (sbx not installed, not signed in, or never run — re-run after 'sbx login')")
 elif is_symlink_into_repo "$STORE"; then
   skipped+=("sbx skills store (already linked)")
 else
-  if [ -e "$STORE" ] || [ -L "$STORE" ]; then
-    mkdir -p "$BACKUP_ROOT"
-    mv "$STORE" "$BACKUP_ROOT/sbx-skills-store"
-    backed_up+=("sbx skills store -> $BACKUP_ROOT/sbx-skills-store")
-  fi
-  ln -s "$REPO/skills" "$STORE"
-  linked+=("sbx skills store")
+  link_with_backup "$STORE" "$REPO/skills" "sbx skills store" sbx-skills-store
+fi
+
+# The sandbox command. Same path as uninstall.sh — keep in sync.
+BIN="$HOME/.local/bin/sandbox"
+if is_symlink_into_repo "$BIN"; then
+  skipped+=("sandbox command (already linked)")
+else
+  mkdir -p "$(dirname "$BIN")"
+  link_with_backup "$BIN" "$REPO/sandbox.sh" "sandbox command" local-bin-sandbox
 fi
 
 echo
@@ -105,4 +115,8 @@ echo "Skipped:   ${skipped[*]:-none}"
 if [ ${#backed_up[@]} -gt 0 ]; then
   echo "Backup root: $BACKUP_ROOT"
 fi
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) echo "Note: ~/.local/bin is not on your PATH; add it to run 'sandbox'." ;;
+esac
 exit 0

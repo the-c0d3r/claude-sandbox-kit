@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stands in for sbx, installed as `sbx` on PATH by bench-startup.sh and
-# test/test_run_sandbox_sbx.sh: runs $REAL_SBX and appends
+# test/test_sandbox_sbx.sh: runs $REAL_SBX and appends
 # "<seconds>\t<exit code>\t<args>" to $SBX_SHIM_LOG. Skips `sbx run` (the
 # attach needs a TTY).
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }

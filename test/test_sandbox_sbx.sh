@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Layer 3 (real sbx): run-sandbox.sh on a throwaway project, checked inside the
+# Layer 3 (real sbx): sandbox.sh on a throwaway project, checked inside the
 # sandbox, for a new sandbox, a running one with unchanged settings (add-ons
 # skipped, edited config reverted) and a stopped one whose add-ons are stale.
 # Uses the host's ~/.claude/settings.json. Skips if sbx isn't usable; takes
@@ -46,11 +46,11 @@ check() {  # check MESSAGE COMMAND...
 }
 in_sbx() { "$REAL_SBX" exec "$SANDBOX" sh -c "$1"; }
 
-# run_kit LOG: runs run-sandbox.sh through the shim, logging sbx calls to LOG.
+# run_kit LOG: runs sandbox.sh through the shim, logging sbx calls to LOG.
 run_kit() {
   SBX_SHIM_LOG="$WORK/$1" PATH="$WORK/bin:$PATH" \
-    "$REPO/run-sandbox.sh" "$PROJECT" > "$WORK/$1.out" 2>&1 \
-    || { echo "FAIL: run-sandbox.sh ($1) exited non-zero:"; cat "$WORK/$1.out"; exit 1; }
+    "$REPO/sandbox.sh" "$PROJECT" > "$WORK/$1.out" 2>&1 \
+    || { echo "FAIL: sandbox.sh ($1) exited non-zero:"; cat "$WORK/$1.out"; exit 1; }
 }
 
 addons_applied() {
@@ -64,7 +64,7 @@ addons_applied() {
     check "plugin $plugin installed" grep -qx "$plugin" <<< "$installed"
   done
   check "add-ons marker matches host settings" test \
-    "$(in_sbx "cat $C/.run-sandbox-addons.json")" = \
+    "$(in_sbx "cat $C/.sandbox-addons.json")" = \
     "$(jq -c '{mcpServers, extraKnownMarketplaces, enabledPlugins}' "$SETTINGS")"
 }
 
@@ -84,7 +84,7 @@ config_applied() {
   check "MEMORY.md readable through the link ($1)" in_sbx "test -r $C/memory/MEMORY.md"
   check "project data links to its mount ($1)" test "$(in_sbx "readlink $C/projects/$KEY")" = "$(cd "$DATA_DIR" && env pwd -P)"
   check "uvx shim present ($1)" in_sbx "command -v uvx"
-  check "staging folder removed ($1)" in_sbx "! ls -d /tmp/run-sandbox.*"
+  check "staging folder removed ($1)" in_sbx "! ls -d /tmp/sandbox-kit.*"
 
   local merged
   merged="$("$REAL_SBX" exec "$SANDBOX" cat "$C/settings.json")"
@@ -112,7 +112,7 @@ config_applied running
 check "unchanged add-ons skipped" test "$(addon_calls running.log)" = 0
 
 # 3. Stopped, add-ons marker stale: re-applied.
-in_sbx "echo '{}' > $C/.run-sandbox-addons.json"
+in_sbx "echo '{}' > $C/.sandbox-addons.json"
 "$REAL_SBX" stop "$SANDBOX" >/dev/null
 run_kit stopped.log
 config_applied stopped

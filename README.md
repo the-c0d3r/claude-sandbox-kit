@@ -4,7 +4,7 @@ A git-tracked Claude Code configuration (`CLAUDE.md`, settings, memory, skills) 
 
 ## What you get
 
-- **The same Claude everywhere.** Your instructions, skills, memory, settings, plugins and MCP servers are applied to every Claude sandbox each time you start it with `run-sandbox.sh`. Without this, a new sandbox starts with sbx's defaults.
+- **The same Claude everywhere.** Your instructions, skills, memory, settings, plugins and MCP servers are applied to every Claude sandbox each time you start it with `sandbox`. Without this, a new sandbox starts with sbx's defaults.
 - **Nothing lost when a sandbox is deleted.** Memory, skills and session transcripts are written straight to the host. You can list and resume a sandbox's sessions there with `claude --resume`.
 - **Host config protected from sandboxes.** Instructions, settings and hooks are copied in one way, so an agent running in bypass mode can't change the ones your host uses. Memory and skills are writable from sandboxes; review those changes with git.
 - **History and rollback.** Your config is in git: see what changed, revert it, or clone it to set up another machine.
@@ -24,9 +24,11 @@ claude-sandbox-kit/        ← this directory IS the sbx kit
 ├── skills/                # Shared with the host and every sandbox (gitignored in the template)
 │   └── synced/            # claude.ai skills, written by Claude Code (never tracked)
 ├── projects/              # ~/.claude/projects: project memory + transcripts (gitignored)
-├── install.sh             # Links ~/.claude entries and the sbx skills store here (with backups)
+├── install.sh             # Links ~/.claude entries, the sbx skills store and the sandbox command here (with backups)
 ├── uninstall.sh           # Reverses install.sh, restoring backups
-├── run-sandbox.sh         # Create/re-attach a sandbox for a project, applying this config
+├── sandbox.sh             # The `sandbox` command: create/re-attach a sandbox for a project, applying this config
+├── bench-startup.sh       # Times sandbox startup
+├── VERSION, CHANGELOG.md  # Release version and changes
 ├── test/                  # test/run.sh runs the suite
 ├── adr/                   # Architecture decision records
 └── spec/                  # Specs
@@ -66,20 +68,20 @@ Requires `jq`; the sandbox parts need sbx ≥ v0.50.
 ./install.sh    # from the repo root
 ```
 
-It links each entry of `files/home/.claude/` into `~/.claude/`, plus `~/.claude/skills` → `skills/` and `~/.claude/projects` → `projects/` (once it exists), and points the sbx skills store at `skills/`. Anything already there is moved to `~/.claude/.claude-config-backup-<timestamp>/` first. The template ships no `settings.json`, so yours stays as it is; if you track one in your private copy, install shows a diff and replaces the existing file only if you confirm (`--yes` skips the prompt). Re-running is safe.
+It links each entry of `files/home/.claude/` into `~/.claude/`, plus `~/.claude/skills` → `skills/` and `~/.claude/projects` → `projects/` (once it exists), points the sbx skills store at `skills/`, and links `~/.local/bin/sandbox` → `sandbox.sh`. Anything already there is moved to `~/.claude/.claude-config-backup-<timestamp>/` first. The template ships no `settings.json`, so yours stays as it is; if you track one in your private copy, install shows a diff and replaces the existing file only if you confirm (`--yes` skips the prompt). Re-running is safe.
 
-It also creates an empty memory index, `files/home/.claude/memory/MEMORY.md`, if there isn't one.
+It also creates an empty memory index, `files/home/.claude/memory/MEMORY.md`, if there isn't one, and tells you if `~/.local/bin` isn't on your `PATH`; add it in your shell config to run `sandbox` from anywhere.
 
-`./uninstall.sh` removes every `~/.claude/` link into this repo and restores the backups.
+`./uninstall.sh` removes every link into this repo that install made and restores the backups.
 
 To add more config (e.g. `agents/`, `commands/`), put it in `files/home/.claude/` and re-run `./install.sh`.
 
 ## Sandboxes
 
-From the project root (`$CLAUDE_CONFIG` = path to this repo):
+From the project root:
 
 ```bash
-"$CLAUDE_CONFIG/run-sandbox.sh"
+sandbox
 ```
 
 It creates the sandbox if there isn't one (`--kit` this repo, `--skills=readwrite`, personal memory and the project's `~/.claude/projects/<key>/` as extra workspaces), applies the config, and attaches.
@@ -93,7 +95,7 @@ It creates the sandbox if there isn't one (`--kit` this repo, `--skills=readwrit
 | `~/.claude/settings.json` | Merged over sbx's defaults on every run, if you have one |
 | MCP servers, plugins | `mcpServers`, `extraKnownMarketplaces`, `enabledPlugins` in `settings.json`, installed on the first run and whenever those settings change |
 
-Other agents: `"$CLAUDE_CONFIG/run-sandbox.sh" --agent codex` (any agent `sbx create --help` lists). They get the shared skills store (at `~/.agents/skills` for Codex) and nothing else from this repo. Each agent has its own sandbox per project (`codex-<folder>`).
+Other agents: `sandbox --agent codex` (any agent `sbx create --help` lists). They get the shared skills store (at `~/.agents/skills` for Codex) and nothing else from this repo. Each agent has its own sandbox per project (`codex-<folder>`).
 
 Details: `spec/SPEC-sandbox-kit.md`, `adr/ADR-007-shared-skills-and-project-memory.md`.
 
@@ -155,7 +157,7 @@ Claude Code's auto memory, in its default location (the repo's `projects/`, giti
 
 ### MCP servers
 
-Claude Code ignores `mcpServers` in `settings.json`; `run-sandbox.sh` registers each entry in the sandbox with `claude mcp add`. On the host, register them with `claude mcp add` yourself. Example entry:
+Claude Code ignores `mcpServers` in `settings.json`; `sandbox.sh` registers each entry in the sandbox with `claude mcp add`. On the host, register them with `claude mcp add` yourself. Example entry:
 
 ```json
 "mcpServers": {
@@ -169,9 +171,9 @@ Claude Code ignores `mcpServers` in `settings.json`; `run-sandbox.sh` registers 
 test/run.sh
 ```
 
-Covers install/uninstall (in a throwaway `$HOME`, with `sbx` stubbed out), hardcoded personal paths, and `shellcheck` when installed. `test_run_sandbox_sbx.sh` runs `run-sandbox.sh` with the real sbx on a throwaway project (about a minute, using your `~/.claude/settings.json`) and checks the result inside the sandbox; it skips when sbx isn't usable.
+Covers install/uninstall (in a throwaway `$HOME`, with `sbx` stubbed out), hardcoded personal paths, and `shellcheck` when installed. `test_sandbox_sbx.sh` runs `sandbox.sh` with the real sbx on a throwaway project (about a minute, using your `~/.claude/settings.json`) and checks the result inside the sandbox; it skips when sbx isn't usable.
 
-`./bench-startup.sh [--runs N]` times startup with a real sbx on a throwaway project: a plain `sbx create`, then `run-sandbox.sh` for a new, a stopped and a running sandbox, with time per sbx call. The attach (`sbx run`) needs a TTY and isn't timed. It removes the sandboxes it creates.
+`./bench-startup.sh [--runs N]` times startup with a real sbx on a throwaway project: a plain `sbx create`, then `sandbox.sh` for a new, a stopped and a running sandbox, with time per sbx call. The attach (`sbx run`) needs a TTY and isn't timed. It removes the sandboxes it creates.
 
 ## Reference
 

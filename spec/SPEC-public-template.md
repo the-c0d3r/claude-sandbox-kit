@@ -15,7 +15,7 @@ Companion to ADR-008. Specifies how the public template and each user's private 
 **Non-goals**
 
 - Hosting mechanics (CI, releases).
-- Making the sandbox kit (`spec.yaml`, `run-sandbox.sh`) optional: it is a core feature.
+- Making the sandbox kit (`spec.yaml`, `sandbox.sh`) optional: it is a core feature.
 
 ## 2. Two repos
 
@@ -53,7 +53,7 @@ What a fresh clone has in the user's place:
 | `files/home/.claude/memory/` | Empty (`.gitkeep`); `install.sh` creates the index `MEMORY.md` |
 | `skills/` | Empty |
 
-No `settings.json` ships: `run-sandbox.sh` reads the host's `~/.claude/settings.json`. A private copy can track one in `files/home/.claude/`.
+No `settings.json` ships: `sandbox.sh` reads the host's `~/.claude/settings.json`. A private copy can track one in `files/home/.claude/`.
 
 ## 4. Install / uninstall
 
@@ -87,7 +87,7 @@ Because both scripts derive their paths from the folder, adding config (e.g. `ag
 1. Static: `test_no_hardcoded_paths.sh`; `test_shellcheck.sh` (skips if `shellcheck` isn't installed).
 2. `install.sh` / `uninstall.sh` in a throwaway `$HOME`, with `sbx` stubbed so the machine's real skills store is never touched: fresh install, idempotent re-run, backup of an existing file, `settings.json` untouched when the repo has none, confirm/decline when it does, a new `files/home/.claude/` entry linked and removed, personal `rules/` files linked and gitignored, memory index created once and gitignored, the private copy's nested `.gitignore` files, uninstall leaving foreign files alone and restoring backups.
 
-`run-sandbox.sh` needs a real sbx and is checked by hand before a release in a fresh clone: new sandbox, config copied in, mounts linked.
+3. `sandbox.sh`: `test_sandbox_via_link.sh` runs it through a symlink with `sbx` stubbed; `test_sandbox_sbx.sh` runs it with the real sbx on a throwaway project (new, running and stopped sandbox) and checks config, mounts, settings, MCP servers and plugins inside the sandbox. It skips when sbx isn't usable.
 
 ## 7. Rejected alternatives
 

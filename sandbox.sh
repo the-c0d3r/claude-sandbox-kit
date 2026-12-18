@@ -3,11 +3,12 @@
 # claude), with the shared skills store. For Claude it also applies this repo's
 # config on every run. Details: spec/SPEC-sandbox-kit.md §6.
 #
-# Usage: run-sandbox.sh [--agent NAME] [project-path]
+# Usage: sandbox.sh [--agent NAME] [project-path]
 set -euo pipefail
 shopt -s nullglob dotglob
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Follows the ~/.local/bin/sandbox link install.sh makes.
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 HOME_SRC="$REPO/files/home/.claude"
 SETTINGS="$HOME/.claude/settings.json"   # optional; linked into the repo or not
 AGENT=claude
@@ -78,7 +79,7 @@ command -v uvx >/dev/null || {
   chmod 755 /usr/local/bin/uvx
 }
 
-cat "$dir/.run-sandbox-addons.json" 2>/dev/null || true
+cat "$dir/.sandbox-addons.json" 2>/dev/null || true
 '
 
 apply_claude_config() {
@@ -115,7 +116,7 @@ apply_claude_config() {
     | del(.permissions.blockReadsOutsideWorkingDirectories)
   ' "$tmp/sandbox.json" "$SETTINGS" > "$stage/settings.json"
 
-  local remote="/tmp/run-sandbox.$$"
+  local remote="/tmp/sandbox-kit.$$"
   sbx cp "$stage" "$SANDBOX:$remote"
   applied="$(sbx exec -u root "$SANDBOX" sh -c "$SANDBOX_APPLY" sh \
     "$remote" "$MEMORY_DIR" "$PROJECT_DATA" "$KEY")"
@@ -147,7 +148,7 @@ apply_claude_config() {
   # Recorded only on success, so a failed install is retried next run.
   if [ "$ok" = 1 ]; then
     # shellcheck disable=SC2016  # expands inside the sandbox
-    sbx exec "$SANDBOX" sh -c 'printf "%s\n" "$1" > /home/agent/.claude/.run-sandbox-addons.json' \
+    sbx exec "$SANDBOX" sh -c 'printf "%s\n" "$1" > /home/agent/.claude/.sandbox-addons.json' \
       sh "$addons"
   fi
 }

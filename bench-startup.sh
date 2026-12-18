@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Times sandbox startup on a throwaway project: sbx's own create, and
-# run-sandbox.sh for a new sandbox, a stopped one and a running one, broken
+# sandbox.sh for a new sandbox, a stopped one and a running one, broken
 # down per sbx call. The final attach (`sbx run`) needs a TTY and is skipped.
 # Removes the sandboxes and project it creates; keeps the call logs.
 #
@@ -21,9 +21,9 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/sbx-bench.XXXXXX")"
 LOGS="$WORK/logs"
 PROJECT="$WORK/sbx-bench-$$"
 mkdir -p "$LOGS" "$PROJECT"
-SANDBOX="claude-sbx-bench-$$"   # run-sandbox.sh's name for $PROJECT
+SANDBOX="claude-sbx-bench-$$"   # sandbox.sh's name for $PROJECT
 BARE="$SANDBOX-bare"
-# run-sandbox.sh creates the project's Claude data folder; same key rule.
+# sandbox.sh creates the project's Claude data folder; same key rule.
 KEY="$(cd "$PROJECT" && env pwd -P)"
 DATA_DIR="$HOME/.claude/projects/${KEY//[^A-Za-z0-9]/-}"
 
@@ -39,13 +39,13 @@ cp "$REPO/test/lib/sbx-shim.sh" "$WORK/bin/sbx"
 chmod +x "$WORK/bin/sbx"
 export REAL_SBX
 
-# Runs run-sandbox.sh through the shim; prints wall time and the breakdown.
+# Runs sandbox.sh through the shim; prints wall time and the breakdown.
 bench_run() {
   local label="$1" log="$LOGS/$2.tsv" t0 wall
   t0="$(now)"
   SBX_SHIM_LOG="$log" PATH="$WORK/bin:$PATH" \
-    "$REPO/run-sandbox.sh" "$PROJECT" > "$LOGS/$2.out" 2>&1 \
-    || { echo "run-sandbox.sh failed ($label), see $LOGS/$2.out" >&2; exit 1; }
+    "$REPO/sandbox.sh" "$PROJECT" > "$LOGS/$2.out" 2>&1 \
+    || { echo "sandbox.sh failed ($label), see $LOGS/$2.out" >&2; exit 1; }
   wall="$(since "$t0")"
   echo "── $label: ${wall}s"
   # Group calls: sbx subcommand, plus the command run for exec.
@@ -83,12 +83,12 @@ for run in $(seq 1 "$RUNS"); do
   echo "── first exec in it: $(since "$t0")s"
   "$REAL_SBX" rm --force "$BARE" >/dev/null
 
-  bench_run "run-sandbox.sh, new sandbox" "run$run-new"
+  bench_run "sandbox.sh, new sandbox" "run$run-new"
 
   "$REAL_SBX" stop "$SANDBOX" >/dev/null
-  bench_run "run-sandbox.sh, stopped sandbox" "run$run-stopped"
+  bench_run "sandbox.sh, stopped sandbox" "run$run-stopped"
 
-  bench_run "run-sandbox.sh, running sandbox" "run$run-running"
+  bench_run "sandbox.sh, running sandbox" "run$run-running"
 
   t0="$(now)"
   for _ in 1 2 3 4 5; do "$REAL_SBX" exec "$SANDBOX" true; done

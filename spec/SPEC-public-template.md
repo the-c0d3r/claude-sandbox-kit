@@ -32,7 +32,7 @@ git remote set-url --push upstream DISABLED   # pushes to the template fail
 git remote add origin <private repo URL>
 ```
 
-Template updates: `git pull upstream main`. Template changes are made in a separate clone of the template, never moved out of a private copy, so personal files can't leak with them.
+Template updates: `git pull upstream master`, merged (`pull.rebase false`): a private copy has its own pushed commits, which a rebase would rewrite. Template changes are made in a separate clone of the template, never moved out of a private copy, so personal files can't leak with them.
 
 ## 3. Ownership
 

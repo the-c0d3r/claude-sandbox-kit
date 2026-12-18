@@ -44,7 +44,8 @@ cd claude-sandbox-kit
 git remote rename origin upstream
 git remote set-url --push upstream DISABLED   # never push personal files here
 git remote add origin <your private repo URL>
-git push -u origin main
+git config pull.rebase false                  # template updates are merged in
+git push -u origin master
 ```
 
 The template ignores personal files, so they can't be published by accident. Your private copy should save them, so turn that off there, once:
@@ -58,7 +59,7 @@ git commit -m "Track personal files"
 
 After that, new rules, memories and skills show up in `git status` like any other file. To leave a skill out, e.g. one installed with `sbx skills add`, add `/<name>/` to `skills/.gitignore`.
 
-Update later with `git pull upstream main`. The template owns `files/home/.claude/CLAUDE.md`; you own everything else in `files/home/.claude/`, and `skills/`. The template ships none of your files, so pulls don't conflict.
+The template owns `files/home/.claude/CLAUDE.md`; you own everything else in `files/home/.claude/`, and `skills/`. The template ships none of your files, so pulls don't conflict.
 
 ## Install
 
@@ -75,6 +76,29 @@ It also creates an empty memory index, `files/home/.claude/memory/MEMORY.md`, if
 `./uninstall.sh` removes every link into this repo that install made and restores the backups.
 
 To add more config (e.g. `agents/`, `commands/`), put it in `files/home/.claude/` and re-run `./install.sh`.
+
+## Update from the template
+
+In your private copy:
+
+```bash
+git fetch upstream
+git show upstream/master:CHANGELOG.md | less   # what changed, and steps a release needs
+git pull upstream master   # merges the template's changes into yours
+./install.sh               # links anything new the update added
+test/run.sh                # optional: checks the result
+git push                   # to your private origin
+```
+
+Template updates are merged, not rebased: your copy has its own commits, already pushed to `origin`, and a rebase would rewrite them. If `git pull` stops with "Need to specify how to reconcile divergent branches", your copy was set up without `pull.rebase false`; run `git config pull.rebase false` once and pull again.
+
+If you edited `CLAUDE.md` and the update changes it too, the merge conflicts there. Take the template's version and move your lines into `rules/`:
+
+```bash
+git checkout --theirs files/home/.claude/CLAUDE.md
+git add files/home/.claude/CLAUDE.md
+git commit
+```
 
 ## Sandboxes
 

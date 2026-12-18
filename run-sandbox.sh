@@ -17,9 +17,6 @@ if [ "${1:-}" = "--agent" ]; then
 fi
 PROJECT="${1:-$(pwd)}"
 
-# The repo is the --kit: keep Finder's .DS_Store files out of what gets copied.
-find "$REPO" -name ".DS_Store" -delete 2>/dev/null || true
-
 if [ ! -d "$PROJECT" ]; then
   echo "Error: project path does not exist: $PROJECT" >&2
   exit 1
@@ -44,69 +41,93 @@ fi
 
 # ── Claude config → sandbox ────────────────────────────────────────────────────
 
-# Copy a host file or folder into the sandbox, replacing what's there, owned by
-# the agent (sbx cp keeps the host uid, which the agent can't write to — or, in
-# sticky /tmp, delete: hence root for the cleanup).
-put() {
-  sbx exec -u root "$SANDBOX" rm -rf /tmp/run-sandbox.tmp
-  sbx cp "$1" "$SANDBOX:/tmp/run-sandbox.tmp"
-  # shellcheck disable=SC2016  # expands inside the sandbox
-  sbx exec "$SANDBOX" sh -c 'rm -rf "$1" && cp -R /tmp/run-sandbox.tmp "$1"' sh "$2"
-}
+# In the sandbox, as root: replace each staged entry in ~/.claude with an
+# agent-owned copy (sbx cp keeps the host uid, which the agent can't write to),
+# remove the staging folder (root: it's in sticky /tmp), link the mounts, add
+# the uvx shim, then print the add-on settings applied by the last run.
+# shellcheck disable=SC2016  # expands inside the sandbox
+SANDBOX_APPLY='
+set -e
+stage=$1 memory=$2 data=$3 key=$4
+dir=/home/agent/.claude
+owner=$(stat -c %u:%g /home/agent)
+for src in "$stage"/* "$stage"/.[!.]*; do
+  [ -e "$src" ] || continue
+  dest=$dir/$(basename "$src")
+  rm -rf "$dest"
+  cp -R "$src" "$dest"
+  chown -R "$owner" "$dest"
+done
+rm -rf "$stage"
 
-# Point a sandbox path at a mounted host folder (extra workspaces are mounted at
-# their host paths).
+# Point a path at a mounted host folder (extra workspaces are mounted at their
+# host paths).
 link_mount() {
-  if ! sbx exec "$SANDBOX" test -d "$1"; then
-    echo "Warning: $1 isn't mounted in $SANDBOX (created before it was); recreate it." >&2
+  if [ ! -d "$1" ]; then
+    echo "Warning: $1 is not mounted (sandbox created before it was); recreate it." >&2
     return
   fi
-  # shellcheck disable=SC2016  # expands inside the sandbox
-  sbx exec "$SANDBOX" sh -c '[ "$(readlink "$2")" = "$1" ] || { rm -rf "$2" && ln -s "$1" "$2"; }' \
-    sh "$1" "$2"
+  [ "$(readlink "$2")" = "$1" ] || { rm -rf "$2" && ln -s "$1" "$2" && chown -h "$owner" "$2"; }
+}
+link_mount "$memory" "$dir/memory"
+link_mount "$data" "$dir/projects/$key"
+
+# The image ships uv but not uvx.
+command -v uvx >/dev/null || {
+  printf "#!/bin/sh\nexec uv tool run \"\$@\"\n" > /usr/local/bin/uvx
+  chmod 755 /usr/local/bin/uvx
 }
 
+cat "$dir/.run-sandbox-addons.json" 2>/dev/null || true
+'
+
 apply_claude_config() {
-  local tmp
+  local tmp stage src applied addons ok=1
   tmp="$(mktemp -d)"
   # shellcheck disable=SC2064  # expand now: $tmp is local
   trap "rm -rf '$tmp'" EXIT
+  stage="$tmp/stage"
+  mkdir "$stage"
+
+  if [ ! -f "$SETTINGS" ]; then
+    SETTINGS="$tmp/empty.json"
+    echo '{}' > "$SETTINGS"
+  fi
 
   # One-way copies: a sandbox must not write host config (it could add hooks
   # that run unsandboxed on the host).
-  local src
   for src in "$HOME_SRC"/*; do
     case "$(basename "$src")" in
-      settings.json|memory) ;;  # merged / mounted below
-      *) put "$src" "/home/agent/.claude/$(basename "$src")" ;;
+      settings.json|memory) ;;  # merged below / mounted
+      *) cp -R "$src" "$stage/" ;;
     esac
   done
-  link_mount "$MEMORY_DIR" /home/agent/.claude/memory
-  link_mount "$PROJECT_DATA" "/home/agent/.claude/projects/$KEY"
+  find "$stage" -name .DS_Store -delete
 
   # Host settings over sbx's own (objects merge, everything else is
   # replaced). The mounts count as inside the project. The read block is
   # dropped: it prompts even in bypass mode, and the sandbox is the isolation.
   sbx cp "$SANDBOX:/home/agent/.claude/settings.json" "$tmp/sandbox.json"
-  if [ ! -f "$SETTINGS" ]; then
-    SETTINGS="$tmp/empty.json"
-    echo '{}' > "$SETTINGS"
-  fi
   jq -s --arg mem "$MEMORY_DIR" --arg data "$PROJECT_DATA" '
     (.[0] * .[1])
     | .permissions.additionalDirectories += [$mem, $data]
     | .permissions.additionalDirectories |= unique
     | del(.permissions.blockReadsOutsideWorkingDirectories)
-  ' "$tmp/sandbox.json" "$SETTINGS" > "$tmp/merged.json"
-  put "$tmp/merged.json" /home/agent/.claude/settings.json
+  ' "$tmp/sandbox.json" "$SETTINGS" > "$stage/settings.json"
 
-  # The image ships uv but not uvx.
-  # shellcheck disable=SC2016  # expands inside the sandbox
-  sbx exec -u root "$SANDBOX" sh -c 'command -v uvx >/dev/null || {
-    printf "#!/bin/sh\nexec uv tool run \"\$@\"\n" > /usr/local/bin/uvx && chmod 755 /usr/local/bin/uvx; }'
+  local remote="/tmp/run-sandbox.$$"
+  sbx cp "$stage" "$SANDBOX:$remote"
+  applied="$(sbx exec -u root "$SANDBOX" sh -c "$SANDBOX_APPLY" sh \
+    "$remote" "$MEMORY_DIR" "$PROJECT_DATA" "$KEY")"
 
-  # Claude Code ignores mcpServers in settings.json. Re-added each run so host
-  # changes apply.
+  # MCP servers and plugins take seconds each to apply: skip them when their
+  # settings match what the last run applied.
+  addons="$(jq -c '{mcpServers, extraKnownMarketplaces, enabledPlugins}' "$SETTINGS")"
+  if [ "$applied" = "$addons" ]; then
+    return
+  fi
+
+  # Claude Code ignores mcpServers in settings.json.
   for name in $(jq -r '.mcpServers // {} | keys[]' "$SETTINGS"); do
     sbx exec "$SANDBOX" claude mcp remove --scope user "$name" >/dev/null 2>&1 || true
     sbx exec "$SANDBOX" claude mcp add-json --scope user "$name" \
@@ -116,12 +137,19 @@ apply_claude_config() {
   # Plugins aren't auto-installed; both commands are no-ops when already done.
   for repo in $(jq -r '.extraKnownMarketplaces // {} | .[].source.repo' "$SETTINGS"); do
     sbx exec "$SANDBOX" claude plugin marketplace add "$repo" >/dev/null 2>&1 \
-      || echo "Warning: marketplace $repo: add failed" >&2
+      || { echo "Warning: marketplace $repo: add failed" >&2; ok=0; }
   done
   for plugin in $(jq -r '.enabledPlugins // {} | to_entries[] | select(.value) | .key' "$SETTINGS"); do
     sbx exec "$SANDBOX" claude plugin install "$plugin" >/dev/null 2>&1 \
-      || echo "Warning: plugin $plugin: install failed" >&2
+      || { echo "Warning: plugin $plugin: install failed" >&2; ok=0; }
   done
+
+  # Recorded only on success, so a failed install is retried next run.
+  if [ "$ok" = 1 ]; then
+    # shellcheck disable=SC2016  # expands inside the sandbox
+    sbx exec "$SANDBOX" sh -c 'printf "%s\n" "$1" > /home/agent/.claude/.run-sandbox-addons.json' \
+      sh "$addons"
+  fi
 }
 
 # ── Main ───────────────────────────────────────────────────────────────────────
@@ -135,6 +163,8 @@ fi
 if sbx ls --json | jq -e --arg n "$SANDBOX" 'any(.[]; .name == $n)' >/dev/null; then
   echo "Found sandbox: $SANDBOX"
 elif [ "$AGENT" = claude ]; then
+  # The repo is the --kit: keep Finder's .DS_Store files out of what it copies.
+  find "$REPO" -name .DS_Store -delete 2>/dev/null || true
   sbx create --name "$SANDBOX" --kit "$REPO" --skills=readwrite claude \
     "$PROJECT" "$MEMORY_DIR" "$PROJECT_DATA"
 else

@@ -91,7 +91,7 @@ It creates the sandbox if there isn't one (`--kit` this repo, `--skills=readwrit
 | Skills | `skills/` is the sbx skills store, mounted read-write — live both ways |
 | `CLAUDE.md` and the rest of `files/home/.claude/` | Copied in on every run; a sandbox can't change the host's copies (it could add hooks that run outside the sandbox) |
 | `~/.claude/settings.json` | Merged over sbx's defaults on every run, if you have one |
-| MCP servers, plugins | `mcpServers`, `extraKnownMarketplaces`, `enabledPlugins` in `settings.json`, installed on every run |
+| MCP servers, plugins | `mcpServers`, `extraKnownMarketplaces`, `enabledPlugins` in `settings.json`, installed on the first run and whenever those settings change |
 
 Other agents: `"$CLAUDE_CONFIG/run-sandbox.sh" --agent codex` (any agent `sbx create --help` lists). They get the shared skills store (at `~/.agents/skills` for Codex) and nothing else from this repo. Each agent has its own sandbox per project (`codex-<folder>`).
 
@@ -169,7 +169,9 @@ Claude Code ignores `mcpServers` in `settings.json`; `run-sandbox.sh` registers 
 test/run.sh
 ```
 
-Covers install/uninstall (in a throwaway `$HOME`, with `sbx` stubbed out), hardcoded personal paths, and `shellcheck` when installed. `run-sandbox.sh` needs a real sbx and isn't covered.
+Covers install/uninstall (in a throwaway `$HOME`, with `sbx` stubbed out), hardcoded personal paths, and `shellcheck` when installed. `test_run_sandbox_sbx.sh` runs `run-sandbox.sh` with the real sbx on a throwaway project (about a minute, using your `~/.claude/settings.json`) and checks the result inside the sandbox; it skips when sbx isn't usable.
+
+`./bench-startup.sh [--runs N]` times startup with a real sbx on a throwaway project: a plain `sbx create`, then `run-sandbox.sh` for a new, a stopped and a running sandbox, with time per sbx call. The attach (`sbx run`) needs a TTY and isn't timed. It removes the sandboxes it creates.
 
 ## Reference
 

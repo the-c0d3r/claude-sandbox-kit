@@ -18,7 +18,7 @@ The same folder is the source of the host's `~/.claude/` symlinks, so there is o
 
 - **Mounting the host's `~/.claude/`.** Its entries are symlinks into this repo, which dangle inside the sandbox.
 - **Mounting this repo and linking to it.** Needed a manual setup command in every new sandbox.
-- **A SessionStart hook in `settings.json`.** sbx generates the sandbox's `settings.json` itself, so host hooks have no effect there.
+- **A SessionStart hook in `settings.json`.** sbx generates the sandbox's `settings.json` itself, so host hooks had no effect there. Since ADR-007 the host's `settings.json` is merged over it, so hooks do apply.
 
 ## Consequences
 

@@ -30,7 +30,7 @@ sbx v0.50 added a shared skills store that can be mounted read-write (`--skills=
 - **`autoMemoryDirectory` → `<project>/.claude/memory/`, set per project in `.claude/settings.local.json`.** Implemented briefly, then dropped: it writes into every project, and with `blockReadsOutsideWorkingDirectories` Claude Code ignores the setting when the project isn't a git repo or the file is tracked — memory silently switches off. Transcripts stayed unshared.
 - **Replacing the sandbox's whole `~/.claude/projects` with the mount.** Not possible: it is an sbx-owned disk.
 - **Kit `host-mount@1` + `sbx create --mount`.** Works, but only with v3 kits: needs the v3 `sbx/claude` kit via the `kit.shortcuts.claude` setting, a buildx docker-container builder for local kits, and a credential binding. Extra workspaces do the same with the v2 kit.
-- **Mounting `CLAUDE.md` / `settings.json` read-write.** Rejected: a sandbox could add hooks that run on the unsandboxed host.
+- **Mounting `CLAUDE.md` / `settings.json` read-write.** Rejected: a sandbox could add hooks that run on the unsandboxed host. The copy stops a sandbox from writing `~/.claude`, but not from editing the repo the host's config links into when that repo is the sandbox's project (spec §4).
 - **Keeping kit-copied skills plus sync.** Rejected: skills installed in a sandbox still wouldn't reach the repo, and the copy carried `synced/`.
 
 ## Consequences

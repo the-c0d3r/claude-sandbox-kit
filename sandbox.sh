@@ -10,7 +10,7 @@ shopt -s nullglob dotglob
 # Follows the ~/.local/bin/sandbox link install.sh makes.
 REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 HOME_SRC="$REPO/files/home/.claude"
-SETTINGS="$HOME/.claude/settings.json"   # optional; linked into the repo or not
+SETTINGS="${SANDBOX_SETTINGS:-$HOME/.claude/settings.json}"   # optional; linked into the repo or not; the override is for tests
 AGENT=claude
 if [ "${1:-}" = "--agent" ]; then
   AGENT="${2:?--agent needs an agent name (see sbx create --help)}"
@@ -95,8 +95,9 @@ apply_claude_config() {
     echo '{}' > "$SETTINGS"
   fi
 
-  # One-way copies: a sandbox must not write host config (it could add hooks
-  # that run unsandboxed on the host).
+  # One-way copies: a sandbox can't write the host's ~/.claude (it could add
+  # hooks that run unsandboxed on the host). It can still edit this repo when
+  # it is the project, which the host's config links into.
   for src in "$HOME_SRC"/*; do
     case "$(basename "$src")" in
       settings.json|memory) ;;  # merged below / mounted

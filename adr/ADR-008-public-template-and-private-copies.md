@@ -33,6 +33,7 @@ The setup is published as a public template that others (and the author) use to 
 - A private copy that skips the nested `.gitignore` step doesn't back up its rules, memory or skills.
 - Adding config (e.g. `agents/`) needs no script change.
 - Everything in the host's settings reaches sandboxes, including secrets under `env` and hooks that assume host paths.
+- A sandbox whose project is a private copy can edit the files the host's `~/.claude` links into, including `settings.json` and `hooks/`. Review `git diff files/home/.claude/` before host sessions that follow such work.
 - A user who edits a template-owned file takes on merge conflicts for it.
 
 ## References

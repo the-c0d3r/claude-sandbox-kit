@@ -6,7 +6,7 @@ A git-tracked Claude Code configuration (`CLAUDE.md`, settings, memory, skills) 
 
 - **The same Claude everywhere.** Your instructions, skills, memory, settings, plugins and MCP servers are applied to every Claude sandbox each time you start it with `sandbox`. Without this, a new sandbox starts with sbx's defaults.
 - **Nothing lost when a sandbox is deleted.** Memory, skills and session transcripts are written straight to the host. You can list and resume a sandbox's sessions there with `claude --resume`.
-- **Host config protected from sandboxes.** Instructions, settings and hooks are copied in one way, so an agent running in bypass mode can't change the ones your host uses. Memory and skills are writable from sandboxes; review those changes with git.
+- **Host config copied in one way.** Instructions, settings and hooks are copied into sandboxes, so an agent running in bypass mode can't write your host's `~/.claude`. If the sandbox's project is your private copy, it can still edit the repo files that `~/.claude` links to; see [Hooks](#hooks). Memory and skills are writable from sandboxes; review those changes with git.
 - **History and rollback.** Your config is in git: see what changed, revert it, or clone it to set up another machine.
 - **Updates without merge conflicts.** Your files are separate from the template's, so you can pull improvements into your private copy.
 - **Reversible install.** `install.sh` backs up whatever it replaces, and `uninstall.sh` restores it.
@@ -115,7 +115,7 @@ It creates the sandbox if there isn't one (`--kit` this repo, `--skills=readwrit
 | Project memory + transcripts | `~/.claude/projects/<key>/` mounted and linked — live both ways; sandbox sessions show in `claude --resume` on the host |
 | Personal memory | `files/home/.claude/memory/` mounted and linked — live both ways |
 | Skills | `skills/` is the sbx skills store, mounted read-write — live both ways |
-| `CLAUDE.md` and the rest of `files/home/.claude/` | Copied in on every run; a sandbox can't change the host's copies (it could add hooks that run outside the sandbox) |
+| `CLAUDE.md` and the rest of `files/home/.claude/` | Copied in on every run; a sandbox can't write the host's `~/.claude`, but can edit this repo when it is the project (see [Hooks](#hooks)) |
 | `~/.claude/settings.json` | Merged over sbx's defaults on every run, if you have one |
 | MCP servers, plugins | `mcpServers`, `extraKnownMarketplaces`, `enabledPlugins` in `settings.json`, installed on the first run and whenever those settings change |
 
@@ -147,7 +147,7 @@ Rules add to the base. Claude Code defines no precedence between the two; the ba
 
 ### Settings (`~/.claude/settings.json`)
 
-The template ships none: sandboxes get the settings your host already uses. Everything in the file goes in, so check it for secrets under `env` and for hooks that use host paths.
+The template ships none: sandboxes get the settings your host already uses. Everything in the file goes in, so check it for secrets under `env` and for hooks that use host paths (see [Hooks](#hooks)).
 
 To keep it in git, copy it into your private copy, track it, and re-run install:
 
@@ -164,6 +164,23 @@ If you turn on `permissions.blockReadsOutsideWorkingDirectories`, let Claude rea
   "additionalDirectories": ["~/.claude/memory", "~/.claude/projects"]
 }
 ```
+
+### Hooks
+
+Register hooks under `hooks` in `~/.claude/settings.json` and put their scripts in `files/home/.claude/hooks/` (re-run `./install.sh` once to link the new folder). Both apply on the host and in every sandbox; changes reach a sandbox on its next `sandbox` run. The template ships none.
+
+```json
+"hooks": {
+  "PreToolUse": [
+    { "matcher": "Bash", "hooks": [{ "type": "command", "command": "bash \"$HOME/.claude/hooks/guard.sh\"" }] }
+  ]
+}
+```
+
+- Write the command in this form. `$HOME` is `/Users/<user>` on the host and `/home/agent` in a sandbox, and the `bash` prefix means the script's exec bit doesn't matter.
+- Every tool a script calls must exist on the host and in the sandbox image. `jq` does.
+- Sandboxes run in bypass mode, so a blocking hook is the only guard left in there.
+- Hooks run unsandboxed on the host. A sandbox can't write your `~/.claude`, but if its project is your private copy, it has that repo read-write, and the host's `settings.json` and `hooks/` link into it. Before a host session that follows sandbox work on the config repo, check `git diff files/home/.claude/`.
 
 ### Skills
 
@@ -195,7 +212,7 @@ Claude Code ignores `mcpServers` in `settings.json`; `sandbox.sh` registers each
 test/run.sh
 ```
 
-Covers install/uninstall (in a throwaway `$HOME`, with `sbx` stubbed out), hardcoded personal paths, and `shellcheck` when installed. `test_sandbox_sbx.sh` runs `sandbox.sh` with the real sbx on a throwaway project (about a minute, using your `~/.claude/settings.json`) and checks the result inside the sandbox; it skips when sbx isn't usable.
+Covers install/uninstall (in a throwaway `$HOME`, with `sbx` stubbed out), hardcoded personal paths, and `shellcheck` when installed. `test_sandbox_sbx.sh` runs a temporary copy of `sandbox.sh` with the real sbx on a throwaway project (about a minute, using your `~/.claude/settings.json` plus a probe hook, with no change to your files) and checks the result inside the sandbox; it skips when sbx isn't usable. `SBX_TEST_HOOK_FIRE=1 test/run.sh` also runs `claude -p` in the sandbox to see the hook fire; that needs a logged-in sandbox and spends tokens.
 
 `./bench-startup.sh [--runs N]` times startup with a real sbx on a throwaway project: a plain `sbx create`, then `sandbox.sh` for a new, a stopped and a running sandbox, with time per sbx call. The attach (`sbx run`) needs a TTY and isn't timed. It removes the sandboxes it creates.
 

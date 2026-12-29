@@ -2,6 +2,18 @@
 
 Versions follow [Semantic Versioning](https://semver.org/); the current one is in `VERSION`. Each release is tagged `v<version>`.
 
+## 0.1.1 - 2026-12-29
+
+### Added
+
+- README "Hooks" section and a spec subsection: how to register hooks and where scripts go, the portable `bash "$HOME/.claude/hooks/<name>.sh"` form, and a note that a sandbox whose project is your private copy can edit the files the host's `~/.claude` links into.
+- `sandbox.sh` reads settings from `$SANDBOX_SETTINGS` when set (default `~/.claude/settings.json`), for tests.
+- `test_sandbox_sbx.sh` runs a temporary copy of the kit with a probe hook: checks the merged `hooks` value and that the script arrives owned by the agent and runs with bash. `SBX_TEST_HOOK_FIRE=1` also fires the hook through `claude -p`.
+
+### Changed
+
+- README, spec and ADR-002, ADR-007, ADR-008 no longer say a sandbox can't change the host's hooks; they say what it can't (write `~/.claude`) and what it can (edit the private-copy repo).
+
 ## 0.1.0 - 2026-12-18
 
 First numbered release. Changes before it are in the git history.

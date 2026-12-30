@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Layer 1: the template ignores personal files, and the setup commands from the
-# README ("Set up your private copy") make a private copy track them. Runs the
+# README ("Quick start") make a private copy track them. Runs the
 # README's own commands in a throwaway repo.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/harness.sh"

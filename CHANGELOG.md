@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org/); the current one is in `VERSION`. Each release is tagged `v<version>`.
 
+## Unreleased
+
+### Changed
+
+- The README is now the front page only: what it is, badges, three Mermaid diagrams, the sharing table, a quick start and links. Setup details, updating, configuring and hooks moved to the new `docs/guide.md`; the repo tree and the tests moved to the spec. No em-dashes.
+
 ## 0.1.1 - 2026-12-29
 
 ### Added

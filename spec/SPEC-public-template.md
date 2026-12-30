@@ -40,7 +40,7 @@ What keeps `git pull upstream` conflict-free:
 
 | Owner | Files | Rule |
 |---|---|---|
-| Template | `files/home/.claude/CLAUDE.md`, scripts, `spec.yaml`, `adr/`, `spec/`, `test/`, `README.md`, `LICENSE`, `.gitignore` | Users don't edit them |
+| Template | `files/home/.claude/CLAUDE.md`, scripts, `spec.yaml`, `adr/`, `spec/`, `docs/`, `test/`, `README.md`, `LICENSE`, `.gitignore` | Users don't edit them |
 | User | Everything else in `files/home/.claude/` (`rules/`, `settings.json`, `memory/`, …), `skills/`, `projects/` | The template ships none of these, only `.gitkeep` files for the folders |
 
 `CLAUDE.md` is a short, neutral base that imports `memory/MEMORY.md`. Users' own instructions go in `rules/*.md`, which Claude Code loads in every session without an import. `.gitignore` excludes `rules/*`, `memory/*`, `skills/*` (except each `.gitkeep`) and `settings.json`. A private copy adds a `.gitignore` containing `!*` inside each of the three folders, which overrides the root file there; the template never ships those files, so pulls don't conflict. `settings.json` is tracked with one `git add -f`.

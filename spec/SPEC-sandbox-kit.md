@@ -28,7 +28,13 @@ claude-sandbox-kit/
 │   └── .trash/                # (gitignored)
 ├── projects/                  # ~/.claude/projects: project memory + transcripts (gitignored)
 ├── install.sh / uninstall.sh  # Host symlinks, sbx skills store and sandbox command links (with backups) / reverse
-└── sandbox.sh                 # The `sandbox` command: create / attach, applying host config each time
+├── sandbox.sh                 # The `sandbox` command: create / attach, applying host config each time
+├── bench-startup.sh           # Times sandbox startup
+├── VERSION, CHANGELOG.md      # Release version and changes
+├── docs/guide.md              # User guide: private copy, install details, updating, configuring, hooks
+├── test/                      # test/run.sh runs the suite
+├── adr/                       # Architecture decision records
+└── spec/                      # Specs
 ```
 
 ## 3. Kit manifest (`spec.yaml`)
@@ -139,6 +145,16 @@ Add it to `mcpServers` / `extraKnownMarketplaces` + `enabledPlugins` in `~/.clau
 ```bash
 sbx kit validate .   # from the repo root
 ```
+
+### Tests and startup benchmark
+
+```bash
+test/run.sh
+```
+
+Covers install/uninstall (in a throwaway `$HOME`, with `sbx` stubbed out), hardcoded personal paths, and `shellcheck` when installed. `test_sandbox_sbx.sh` runs a temporary copy of `sandbox.sh` with the real sbx on a throwaway project (about a minute, using your `~/.claude/settings.json` plus a probe hook, with no change to your files) and checks the result inside the sandbox; it skips when sbx isn't usable. `SBX_TEST_HOOK_FIRE=1 test/run.sh` also runs `claude -p` in the sandbox to see the hook fire; that needs a logged-in sandbox and spends tokens.
+
+`./bench-startup.sh [--runs N]` times startup with a real sbx on a throwaway project: a plain `sbx create`, then `sandbox.sh` for a new, a stopped and a running sandbox, with time per sbx call. The attach (`sbx run`) needs a TTY and isn't timed. It removes the sandboxes it creates.
 
 ## 8. Known limitations and rules
 

@@ -5,6 +5,8 @@
 [![Last commit](https://img.shields.io/github/last-commit/the-c0d3r/claude-sandbox-kit)](https://github.com/the-c0d3r/claude-sandbox-kit/commits/master)
 [![Docker Sandboxes: sbx v0.50+](https://img.shields.io/badge/sbx-v0.50%2B-blue)](https://docs.docker.com/ai/sandboxes/)
 
+![A Git repo feeds your host and, through copies and live mounts, a Docker Sandbox](docs/sandbox-kit.png)
+
 **Keep your Claude Code setup consistent across your host and [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`).** This kit puts your configuration in Git and applies it whenever you start a sandbox with `sandbox`.
 
 It shares your instructions, skills, settings, memory, and project session history with sandboxes. Some files are copied at startup; others are mounted live. Your configuration stays on the host and can be backed up, reviewed, and rolled back with Git.
